@@ -1,7 +1,7 @@
 # Project Summary — GitLab Upgrade Automation with AI Agent
 
 > **Purpose of this file:** Complete context for continuing this project in a future chat or onboarding a new engineer.
-> Last updated: 2026-04-28
+> Last updated: 2026-05-02
 
 ---
 
@@ -86,7 +86,9 @@ gitlab-upgrade-agent/
     ├── 02_backup.py                   ← gitlab-backup + config + VM snapshot
     ├── 03_upgrade_hop.py              ← Single version hop execution
     ├── 04_health_check.py             ← 6 API health checks
-    └── 05_smoke_tests.py              ← 8 end-to-end smoke tests
+    ├── 05_smoke_tests.py              ← 8 end-to-end smoke tests
+    ├── release_monitor.py             ← Poll latest stable vs instance; optional Slack
+    └── send_change_record_email.py    ← SMTP attachment for change_record.html
 ```
 
 ---
@@ -317,6 +319,12 @@ python run_agent.py --target 17.10.1 --dry-run
 python scripts/01_preflight.py  --evidence-dir evidence/my-run
 python scripts/04_health_check.py --evidence-dir evidence/my-run
 python scripts/05_smoke_tests.py  --evidence-dir evidence/my-run --target-version 17.10.1
+
+# 8. Scheduled release monitor (cron / Jenkins weekly)
+python scripts/release_monitor.py --slack
+
+# 9. Email change record after upgrade (SMTP env vars required)
+python scripts/send_change_record_email.py --evidence-dir evidence/my-run
 ```
 
 ---
@@ -327,11 +335,11 @@ These were discussed but not yet implemented:
 
 - [ ] **Confluence integration** — auto-publish `change_record.html` to a Confluence page after each upgrade
 - [ ] **Jira/ServiceNow integration** — auto-update change ticket status at each pipeline stage
-- [ ] **Scheduled release monitor** — weekly job that polls for new GitLab versions and posts to Slack
+- [x] **Scheduled release monitor** — `scripts/release_monitor.py` compares self-hosted `/version` to GitLab.com latest stable; optional `--slack` + `SLACK_WEBHOOK_URL`
 - [ ] **Multi-instance support** — upgrade a fleet of GitLab instances (staging → production sequence)
 - [ ] **Web UI dashboard** — React/Next.js dashboard to review plans and approve upgrades from a browser
 - [ ] **Rollback automation** — auto-trigger VM snapshot revert if smoke tests fail
-- [ ] **Email report** — send `change_record.html` as email attachment to management after upgrade
+- [x] **Email report** — `scripts/send_change_record_email.py` attaches `change_record.html` via SMTP (`SMTP_*`, `EMAIL_FROM`, `EMAIL_TO` in `.env.example`)
 
 ---
 
