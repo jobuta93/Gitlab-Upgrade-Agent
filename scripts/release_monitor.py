@@ -2,7 +2,7 @@
 """
 Poll GitLab.com for the latest stable CE release and compare it to this instance.
 
-Use from cron or a scheduled Jenkins job (weekly). Posts to Slack when the
+Use from cron or another scheduler (weekly). Posts to Slack when the
 instance is behind an optional webhook URL.
 
 Environment:
@@ -102,7 +102,7 @@ def main(
         f"*GitLab upgrade available*\n"
         f"• Instance `{current}` is behind latest stable `{latest}`.\n"
         f"• Host: {os.getenv('GITLAB_HOST', '(GITLAB_HOST)')}\n"
-        f"• Run the upgrade planner / Jenkins pipeline when ready."
+        f"• Run run_pipeline.py or the planner when ready."
     )
 
     if not quiet:

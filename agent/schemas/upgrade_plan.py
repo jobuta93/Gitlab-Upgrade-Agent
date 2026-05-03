@@ -31,7 +31,7 @@ class VersionHop(BaseModel):
     )
     manual_steps: List[str] = Field(
         default_factory=list,
-        description="Steps that cannot be automated — Jenkins will pause and wait for human confirmation",
+        description="Steps that cannot be automated — run_pipeline.py pauses for confirmation before the hop",
     )
     deprecated_configs: List[str] = Field(
         default_factory=list,

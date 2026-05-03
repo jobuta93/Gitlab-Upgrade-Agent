@@ -232,15 +232,33 @@ class HopEvidence:
         self.to_version = to_version
         self._started = datetime.now(timezone.utc)
 
-    def save(self, name: str, data: Any, status: str = "success", notes: str = "") -> Path:
+    def save(
+        self,
+        name: str,
+        data: Any,
+        status: str = "success",
+        duration_seconds: Optional[float] = None,
+        notes: str = "",
+    ) -> Path:
         """Save a JSON artifact inside this hop's directory."""
         rel = f"hops/{self._path.name}/{name}"
-        return self._parent.save_step(rel, data, status=status, notes=notes)
+        return self._parent.save_step(
+            rel, data, status=status, duration_seconds=duration_seconds, notes=notes
+        )
 
-    def save_text(self, name: str, content: str, status: str = "success", notes: str = "") -> Path:
+    def save_text(
+        self,
+        name: str,
+        content: str,
+        status: str = "success",
+        duration_seconds: Optional[float] = None,
+        notes: str = "",
+    ) -> Path:
         """Save a text artifact inside this hop's directory."""
         rel = f"hops/{self._path.name}/{name}"
-        return self._parent.save_text(rel, content, status=status, notes=notes)
+        return self._parent.save_text(
+            rel, content, status=status, duration_seconds=duration_seconds, notes=notes
+        )
 
     def duration(self) -> float:
         return (datetime.now(timezone.utc) - self._started).total_seconds()

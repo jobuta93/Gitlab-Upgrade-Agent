@@ -1,7 +1,8 @@
 # GitLab Upgrade AI Agent
 
 An AI-powered agent that reads GitLab release notes, resolves required upgrade stops,
-and generates a structured upgrade plan — ready to be consumed by Jenkins.
+and generates a structured upgrade plan — then runs **preflight → backup → upgrades → smoke tests**
+via `run_pipeline.py` (no CI server required).
 
 ## What it does
 
@@ -9,7 +10,8 @@ and generates a structured upgrade plan — ready to be consumed by Jenkins.
 2. **Resolves** the safe upgrade path (including required stops you cannot skip)
 3. **Reads** release notes for each intermediate version
 4. **Extracts** breaking changes, manual steps, and deprecated configs using an LLM
-5. **Generates** a validated `upgrade_plan.json` for your Jenkins pipeline
+5. **Generates** a validated plan (`upgrade_plan.json` + evidence under `evidence/`)
+6. **Orchestrates** SSH/API scripts for backup, hop-by-hop upgrades, and verification
 
 ## Supported LLMs
 
@@ -32,13 +34,13 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Edit .env with your GitLab host, token, and LLM settings
+# Edit .env: GitLab URL/token, LLM keys, SSH settings for scripts (GITLAB_SSH_*)
 ```
 
-### 3. Run the agent
+### 3. Run the AI planner only
 
 ```bash
-# Upgrade to latest stable (auto-detected)
+# Upgrade path to latest stable (auto-detected)
 python run_agent.py
 
 # Upgrade to a specific version
@@ -47,9 +49,34 @@ python run_agent.py --target 17.10.1
 # Use Ollama (local LLM — no API key needed)
 python run_agent.py --target 17.10.1 --provider ollama --model llama3.1:8b
 
-# Dry-run (preview plan, don't save file)
+# Dry-run (preview plan; workspace JSON not written — evidence dir still populated)
 python run_agent.py --target 17.10.1 --dry-run
 ```
+
+### 4. Run the full upgrade pipeline (scripts only)
+
+Runs planner (unless `--skip-plan`), preflight, interactive approval, backup, each hop,
+smoke tests, and regenerates `change_record.html`.
+
+```bash
+python run_pipeline.py --target 17.10.1
+
+# Simulate SSH/package steps without changing the server
+python run_pipeline.py --target 17.10.1 --dry-run --yes
+
+# Re-run execution using an existing evidence directory (skip AI planner)
+python run_pipeline.py --skip-plan --evidence-dir evidence/20260428_153000__16-11-3_to_17-10-1
+
+# Non-interactive approval (use only when appropriate)
+python run_pipeline.py --target 17.10.1 --yes
+
+# Always regenerate the AI plan (otherwise reused when target unchanged)
+python run_pipeline.py --target 17.10.1 --force-plan
+```
+
+Re-running `run_pipeline.py` with the same `--target` skips `run_agent.py` when `upgrade_plan.json`, `evidence_dir.txt`, and evidence `00_upgrade_plan.json` already agree. Without `--target`, reuse happens only if the plan’s target matches **latest stable** from GitLab.com (requires network).
+
+Individual stages remain runnable on their own — see docstrings under `scripts/`.
 
 ---
 
@@ -102,56 +129,16 @@ python run_agent.py --target 17.10.1 --dry-run
 
 ---
 
-## Jenkins Integration
-
-Add as **Stage 0** in your Jenkinsfile:
-
-```groovy
-stage('Stage 0 — AI Upgrade Planner') {
-    steps {
-        sh """
-            python run_agent.py \
-                --target ${params.TARGET_VERSION} \
-                --output upgrade_plan.json \
-                --log-level INFO
-        """
-        archiveArtifacts artifacts: 'upgrade_plan.json'
-    }
-}
-
-stage('Stage 1 — Read Plan') {
-    steps {
-        script {
-            def plan = readJSON file: 'upgrade_plan.json'
-            env.UPGRADE_PATH   = plan.upgrade_path.collect { it.to_version }.join(',')
-            env.OVERALL_RISK   = plan.overall_risk
-            env.HAS_MANUAL     = plan.upgrade_path.any { it.manual_steps.size() > 0 }.toString()
-            env.EST_DOWNTIME   = plan.total_estimated_downtime
-
-            slackSend channel: '#gitlab-ops',
-                message: """
-                *GitLab Upgrade Plan Ready*
-                • Path: ${env.UPGRADE_PATH}
-                • Risk: ${env.OVERALL_RISK}
-                • Estimated downtime: ${env.EST_DOWNTIME}
-                • Manual steps required: ${env.HAS_MANUAL}
-                """
-        }
-    }
-}
-```
-
----
-
 ## Project Structure
 
 ```
 gitlab-upgrade-agent/
-├── run_agent.py              # CLI entry point (Jenkins calls this)
+├── run_pipeline.py           # End-to-end upgrade orchestrator (CLI)
+├── run_agent.py              # AI planner CLI
 ├── requirements.txt
 ├── .env.example
 ├── agent/
-│   ├── core.py               # Main orchestrator pipeline
+│   ├── core.py               # Agent orchestrator pipeline
 │   ├── llm_factory.py        # OpenAI / Ollama factory
 │   ├── schemas/
 │   │   └── upgrade_plan.py   # Pydantic output models
@@ -159,6 +146,10 @@ gitlab-upgrade-agent/
 │       ├── gitlab_api.py     # Live GitLab instance API calls
 │       ├── docs_scraper.py   # GitLab upgrade docs + path resolver
 │       └── release_parser.py # Release notes fetcher + LLM extractor
+└── scripts/
+    ├── ssh_runner.py         # Shared SSH client
+    ├── 01_preflight.py …     # Preflight, backup, hop, health, smoke
+    └── ...
 ```
 
 ---
@@ -173,8 +164,15 @@ gitlab-upgrade-agent/
 | `OLLAMA_BASE_URL` | If Ollama | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | No | `llama3.1:8b` | Ollama model name |
 | `GITLAB_HOST` | Yes | — | Your GitLab URL, e.g. `https://gitlab.company.com` |
-| `GITLAB_TOKEN` | Yes | — | GitLab personal access token (read API scope) |
-| `OUTPUT_FILE` | No | `upgrade_plan.json` | Default output file name |
+| `GITLAB_TOKEN` | Yes | — | GitLab personal access token (API scope) |
+| `GITLAB_SSH_HOST` | No | — | SSH hostname/IP when it differs from `GITLAB_HOST` |
+| `GITLAB_SSH_USER` | For scripts | — | SSH user on the GitLab server |
+| `GITLAB_SSH_KEY_PATH` | For scripts | — | Private key path for SSH |
+| `GITLAB_SSH_PORT` | No | `22` | SSH port |
+| `SMOKE_TEST_PROJECT` | Recommended | — | `group/project` for smoke tests |
+| `OUTPUT_FILE` | No | `upgrade_plan.json` | Default planner output filename |
+
+See `.env.example` for snapshot, Slack webhook, and email options.
 
 ---
 
@@ -189,6 +187,7 @@ python run_agent.py --provider ollama --model llama3.1:8b --target 17.10.1
 ```
 
 Recommended Ollama models for this task:
+
 - `llama3.1:8b` — fast, good for extraction
 - `llama3.1:70b` — better reasoning, slower
 - `qwen2.5:14b` — strong instruction following

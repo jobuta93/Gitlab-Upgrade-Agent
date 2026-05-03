@@ -1,0 +1,67 @@
+{
+  "step": "00_upgrade_plan",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:15:25.549052+00:00",
+  "duration_seconds": 2.2511772500001825,
+  "notes": "Final upgrade plan synthesized by LLM",
+  "data": {
+    "generated_at": "2026-05-02T10:15:25.548925+00:00",
+    "current_version": "17.0.0",
+    "target_version": "17.7.0",
+    "overall_risk": "low",
+    "total_hops": 3,
+    "has_required_stops": true,
+    "upgrade_path": [
+      {
+        "from_version": "17.0.0",
+        "to_version": "17.3.0",
+        "required_stop": true,
+        "risk_level": "low",
+        "breaking_changes": [],
+        "manual_steps": [],
+        "deprecated_configs": [],
+        "estimated_downtime": "10\u201315 min",
+        "notes": "No release notes were found for GitLab 17.3.0, indicating no documented changes or issues for this version.",
+        "release_url": "https://about.gitlab.com/releases/17.3/"
+      },
+      {
+        "from_version": "17.3.0",
+        "to_version": "17.5.0",
+        "required_stop": true,
+        "risk_level": "low",
+        "breaking_changes": [],
+        "manual_steps": [],
+        "deprecated_configs": [],
+        "estimated_downtime": "10\u201315 min",
+        "notes": "",
+        "release_url": "https://about.gitlab.com/releases/17.5/"
+      },
+      {
+        "from_version": "17.5.0",
+        "to_version": "17.7.0",
+        "required_stop": false,
+        "risk_level": "low",
+        "breaking_changes": [],
+        "manual_steps": [],
+        "deprecated_configs": [],
+        "estimated_downtime": "10\u201315 min",
+        "notes": "No release notes were found for GitLab 17.7.0, indicating no documented changes or issues for this version.",
+        "release_url": "https://about.gitlab.com/releases/17.7/"
+      }
+    ],
+    "pre_upgrade_actions": [
+      "Verify the latest backup is complete and restorable.",
+      "Check that there is sufficient disk space for the upgrade process.",
+      "Notify all stakeholders about the planned upgrade and expected downtime.",
+      "Review any version-specific pre-actions, although none are noted in the analysis."
+    ],
+    "post_upgrade_validation": [
+      "Run GitLab health check commands to ensure all services are operational.",
+      "Perform smoke tests by creating a new project, pushing code, and running a CI pipeline.",
+      "Verify that the GitLab UI is accessible and all key functionalities are working as expected."
+    ],
+    "total_estimated_downtime": "45\u201360 min including buffer",
+    "recommended_window": "weekend",
+    "ai_summary": "The upgrade path involves three hops: 17.0.0 to 17.3.0, 17.3.0 to 17.5.0, and 17.5.0 to 17.7.0. All hops are low risk with no breaking changes or manual steps required. The team should ensure backup verification and disk space checks are completed before starting. I recommend scheduling the maintenance window during a weekend to minimize impact on users."
+  }
+}

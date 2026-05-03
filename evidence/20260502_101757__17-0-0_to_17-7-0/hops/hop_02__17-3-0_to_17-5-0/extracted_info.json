@@ -1,0 +1,14 @@
+{
+  "step": "hops/hop_02__17-3-0_to_17-5-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:18:09.877043+00:00",
+  "duration_seconds": 1.0806834159884602,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "notes": ""
+  }
+}

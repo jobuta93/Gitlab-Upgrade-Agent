@@ -7,7 +7,7 @@ Stage 3 — Backup & Snapshot.
 3. Records backup file path, size, and checksum as evidence
 4. Optionally triggers a VM snapshot (if SNAPSHOT_PROVIDER is configured)
 
-Jenkins usage:
+Example:
     python scripts/02_backup.py --evidence-dir evidence/RUN_ID
 """
 from __future__ import annotations
@@ -195,7 +195,7 @@ def _save_and_fail(ev_dir, steps, started_at, message, result) -> None:
 
 
 def _aws_snapshot(label: str, date_tag: str) -> dict:
-    """Trigger an AWS EBS snapshot via AWS CLI (must be installed on Jenkins agent)."""
+    """Trigger an AWS EBS snapshot via AWS CLI (must be installed on the runner machine)."""
     import subprocess
     instance_id = os.getenv("AWS_INSTANCE_ID", "")
     volume_id = os.getenv("AWS_VOLUME_ID", "")

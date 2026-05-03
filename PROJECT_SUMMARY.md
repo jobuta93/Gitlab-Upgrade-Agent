@@ -28,9 +28,9 @@ We built a **fully automated GitLab upgrade pipeline** with three layers:
 │  Reads GitLab release notes, resolves upgrade path,     │
 │  extracts breaking changes, generates upgrade_plan.json │
 ├─────────────────────────────────────────────────────────┤
-│  Layer 2 — Jenkins Pipeline (6 stages)                  │
-│  Executes the upgrade hop-by-hop via SSH with           │
-│  pre-flight gates, human approval, and auto-rollback    │
+│  Layer 2 — Script orchestrator (run_pipeline.py)       │
+│  Preflight → approval → backup → hops → smoke → report │
+│  over SSH/API (optional VM snapshot in backup stage)    │
 ├─────────────────────────────────────────────────────────┤
 │  Layer 3 — Evidence & Change Records                    │
 │  Every step saves output as JSON/log artifacts,         │
@@ -52,12 +52,11 @@ D:\Developer\gitlab-upgrade-agent\
 
 ```
 gitlab-upgrade-agent/
-├── Jenkinsfile                        ← Complete 6-stage Jenkins pipeline
-├── run_agent.py                       ← CLI entry point (called by Jenkins Stage 0)
+├── run_pipeline.py                    ← End-to-end upgrade orchestrator (CLI)
+├── run_agent.py                       ← AI planner CLI (also invoked by run_pipeline)
 ├── requirements.txt                   ← Python dependencies
 ├── .env.example                       ← Environment variable template
 ├── README.md                          ← Project overview + quick start
-├── JENKINS.md                         ← Jenkins integration guide (11 sections)
 ├── PROJECT_SUMMARY.md                 ← This file
 │
 ├── agent/                             ← AI agent core
@@ -80,7 +79,7 @@ gitlab-upgrade-agent/
 │       ├── reporter.py                ← Generates HTML change record report
 │       └── __init__.py
 │
-└── scripts/                           ← Jenkins pipeline execution scripts
+└── scripts/                           ← Preflight, backup, upgrade, health, smoke
     ├── ssh_runner.py                  ← Shared Paramiko SSH client
     ├── 01_preflight.py                ← 9 pre-flight checks via SSH
     ├── 02_backup.py                   ← gitlab-backup + config + VM snapshot
@@ -114,22 +113,23 @@ and produces a timestamped directory per run. The HTML report is regenerated at 
 with all execution evidence embedded.
 
 ### Human approval gate
-The pipeline always pauses at Stage 2 for a human to review the AI plan and approve.
-Manual steps identified by the LLM also cause per-hop pauses during execution.
+`run_pipeline.py` pauses for confirmation after preflight so an operator can review
+the plan (approver name + optional change ticket are recorded as evidence).
+Manual steps identified by the LLM also cause per-hop pauses unless `--yes` is used.
 
 ---
 
-## 6. Jenkins Pipeline — 6 Stages
+## 6. Upgrade Pipeline — `run_pipeline.py` stages
 
-| Stage | Name | What it does |
+| Step | Name | What it does |
 |---|---|---|
-| 0 | AI Upgrade Planner | Runs Python agent → produces `upgrade_plan.json` + `evidence_dir.txt` |
+| 0 | AI Upgrade Planner | Runs `run_agent.py` → `upgrade_plan.json` + `evidence_dir.txt` + evidence dir |
 | 1 | Pre-flight Checks | 9 SSH checks (disk, DB migrations, backup age, services, memory) |
-| 2 | Human Approval | Sends Slack notification, waits for Jenkins input (approver + ticket number) |
+| 2 | Human Approval | Interactive prompt (or `--yes`): approver + optional change ticket → `05_approval.json` |
 | 3 | Backup & Snapshot | `gitlab-backup create`, config file backup, optional VM snapshot |
-| 4 | Execute Upgrade | Hop-by-hop: maintenance mode → apt install → reconfigure → db migrate → verify |
-| 5 | Smoke Tests | 8 API tests: version check, auth, list projects, commit, CI trigger, runners |
-| 6 | Finalize Evidence | Final health check, regenerate `change_record.html`, archive all artifacts |
+| 4 | Execute Upgrade | Hop-by-hop via `03_upgrade_hop.py`: maintenance → apt → reconfigure → migrate → verify |
+| 5 | Smoke Tests | 8 API tests (skipped when `--dry-run`) |
+| 6 | Finalize Evidence | Final health check, regenerate `change_record.html` |
 
 ---
 
@@ -191,7 +191,7 @@ to_version: str
 required_stop: bool
 risk_level: RiskLevel          # low | medium | high
 breaking_changes: List[str]
-manual_steps: List[str]        # Jenkins pauses here for human confirmation
+manual_steps: List[str]        # run_pipeline.py pauses here for human confirmation
 deprecated_configs: List[str]
 estimated_downtime: str
 notes: str
@@ -227,6 +227,7 @@ ai_summary: str
 | `OLLAMA_MODEL` | agent | No | `llama3.1:8b` |
 | `GITLAB_HOST` | agent + scripts | Yes | — |
 | `GITLAB_TOKEN` | agent + scripts | Yes | — |
+| `GITLAB_SSH_HOST` | scripts | No | — (fallback: host from `GITLAB_HOST`) |
 | `GITLAB_SSH_USER` | scripts | Yes | `ubuntu` |
 | `GITLAB_SSH_KEY_PATH` | scripts | Yes | — |
 | `GITLAB_SSH_PORT` | scripts | No | `22` |
@@ -235,31 +236,23 @@ ai_summary: str
 | `SNAPSHOT_PROVIDER` | 02_backup | No | — (`aws` or `vmware`) |
 | `AWS_VOLUME_ID` | 02_backup | If AWS | — |
 | `VMWARE_VM_NAME` | 02_backup | If VMware | — |
-| `SLACK_CHANNEL` | Jenkinsfile | Recommended | `#gitlab-ops` |
+| `SLACK_WEBHOOK_URL` | release_monitor.py | No | — |
 
 ---
 
-## 11. Jenkins Credentials Required
+## 11. Runner machine prerequisites
 
-| Credential ID | Type | Value |
-|---|---|---|
-| `gitlab-token` | Secret text | GitLab personal access token (`glpat-xxxx`) |
-| `gitlab-ssh-key` | SSH Username + Private Key | SSH key for GitLab server |
-| `openai-api-key` | Secret text | OpenAI API key (if using OpenAI) |
+The host where you run `run_pipeline.py` needs:
 
----
-
-## 12. Jenkins Plugins Required
-
-```
-Pipeline, Pipeline Stage View, Credentials Binding,
-SSH Agent, Slack Notification, HTML Publisher,
-AnsiColor, Timestamper, Workspace Cleanup
-```
+- Python 3.10+
+- Network access to `GITLAB_HOST` (HTTPS) and SSH to the GitLab server
+- Dependencies from `requirements.txt`
+- GitLab PAT (`GITLAB_TOKEN`) and SSH private key path (`GITLAB_SSH_KEY_PATH`) configured (e.g. in `.env`)
+- Optional: AWS CLI + credentials on the runner if `SNAPSHOT_PROVIDER=aws`
 
 ---
 
-## 13. Python Dependencies (key packages)
+## 12. Python Dependencies (key packages)
 
 ```
 langchain>=0.3.0
@@ -277,7 +270,7 @@ python-dotenv>=1.0.0           # .env file loading
 
 ---
 
-## 14. Known Required GitLab Upgrade Stops
+## 13. Known Required GitLab Upgrade Stops
 
 These are embedded in `agent/tools/docs_scraper.py` as `KNOWN_REQUIRED_STOPS`.
 Always verify against the official docs: https://docs.gitlab.com/ee/update/
@@ -293,43 +286,46 @@ KNOWN_REQUIRED_STOPS = [
 
 ---
 
-## 15. How to Run Locally (without Jenkins)
+## 14. How to Run
 
 ```bash
 # 1. Clone / navigate to project
-cd D:\Developer\gitlab-upgrade-agent
+cd /path/to/gitlab-upgrade-agent
 
 # 2. Install dependencies
 pip install -r requirements.txt
 
 # 3. Configure
 cp .env.example .env
-# Edit .env: set GITLAB_HOST, GITLAB_TOKEN, OPENAI_API_KEY (or OLLAMA settings)
+# Edit .env: GITLAB_HOST, GITLAB_TOKEN, SSH settings, OPENAI_API_KEY (or Ollama)
 
-# 4. Run AI planner only
+# 4. Full upgrade pipeline (planner + scripts)
+python run_pipeline.py --target 17.10.1
+
+# 5. AI planner only
 python run_agent.py --target 17.10.1
 
-# 5. Run with Ollama (no API cost)
+# 6. Run with Ollama (no API cost)
 python run_agent.py --target 17.10.1 --provider ollama --model llama3.1:8b
 
-# 6. Dry-run (no changes made)
+# 7. Planner dry-run (evidence still written; workspace JSON omitted)
 python run_agent.py --target 17.10.1 --dry-run
 
-# 7. Run individual pipeline scripts
+# 8. Individual scripts (same evidence-dir as the run)
 python scripts/01_preflight.py  --evidence-dir evidence/my-run
 python scripts/04_health_check.py --evidence-dir evidence/my-run
 python scripts/05_smoke_tests.py  --evidence-dir evidence/my-run --target-version 17.10.1
 
-# 8. Scheduled release monitor (cron / Jenkins weekly)
+# 9. Scheduled release monitor (e.g. cron weekly)
 python scripts/release_monitor.py --slack
 
-# 9. Email change record after upgrade (SMTP env vars required)
+# 10. Email change record after upgrade (SMTP env vars required)
 python scripts/send_change_record_email.py --evidence-dir evidence/my-run
 ```
 
 ---
 
-## 16. Next Steps / Future Improvements
+## 15. Next Steps / Future Improvements
 
 These were discussed but not yet implemented:
 
@@ -343,17 +339,16 @@ These were discussed but not yet implemented:
 
 ---
 
-## 17. Chat History Reference
+## 16. Chat History Reference
 
 This project was designed and built in a single conversation with the following flow:
 
 1. Problem discussion — manual GitLab upgrades are error-prone
 2. 5 solution ideas presented — Pipeline-Driven Execution Engine selected as foundation
-3. Jenkins pipeline architecture designed with 6 stages
+3. Six-stage upgrade flow designed (plan → preflight → approval → backup → hops → finalize)
 4. AI Agent designed — reads release notes, resolves upgrade path, extracts breaking changes
 5. Python project created at `D:\Developer\gitlab-upgrade-agent`
 6. Evidence & Change Record system added (`EvidenceCollector` + HTML reporter)
-7. Jenkins execution scripts added (preflight, backup, upgrade hop, health check, smoke tests)
-8. `Jenkinsfile` written with full 6-stage declarative pipeline
-9. `JENKINS.md` written with 11-section integration guide
-10. This `PROJECT_SUMMARY.md` written for future reference
+7. Execution scripts added (preflight, backup, upgrade hop, health check, smoke tests)
+8. Earlier iterations included a Jenkinsfile + `JENKINS.md`; orchestration is now `run_pipeline.py` only
+9. This `PROJECT_SUMMARY.md` maintained for future reference

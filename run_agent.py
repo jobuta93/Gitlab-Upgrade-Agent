@@ -2,7 +2,7 @@
 """
 GitLab Upgrade Agent — CLI entry point.
 
-Used by Jenkins (Stage 0 of the upgrade pipeline) and directly by engineers.
+Used by engineers directly or as stage 0 of `run_pipeline.py`.
 
 Examples:
     # Auto-detect current version, upgrade to latest stable
@@ -17,8 +17,6 @@ Examples:
     # Dry-run: print plan but do not save file
     python run_agent.py --target 17.10.1 --dry-run
 
-Jenkins Jenkinsfile usage:
-    sh 'python run_agent.py --target ${TARGET_VERSION} --output upgrade_plan.json'
 """
 from __future__ import annotations
 
@@ -123,6 +121,9 @@ def main(
     # ── Display results ──────────────────────────────────────────
     _print_plan(plan)
 
+    # Evidence dir path is always written so run_pipeline.py can find the run.
+    Path("evidence_dir.txt").write_text(str(evidence_dir), encoding="utf-8")
+
     # ── Save upgrade plan JSON ───────────────────────────────────
     if not dry_run:
         output_path = Path(output)
@@ -130,8 +131,6 @@ def main(
             json.dumps(plan.model_dump(), indent=2, default=str),
             encoding="utf-8",
         )
-        # Write evidence dir path for Jenkins to read
-        Path("evidence_dir.txt").write_text(str(evidence_dir), encoding="utf-8")
 
         console.print(f"\n[green]Plan saved:[/green]     {output_path.resolve()}")
         console.print(f"[green]Evidence dir:[/green]   {evidence_dir.resolve()}")
@@ -139,10 +138,10 @@ def main(
         if report_path.exists():
             console.print(f"[green]Change record:[/green]  {report_path.resolve()}")
     else:
-        console.print("\n[yellow]Dry-run mode — files not saved.[/yellow]")
+        console.print("\n[yellow]Dry-run mode — workspace plan file not written.[/yellow]")
         console.print(f"[dim]Evidence dir:[/dim] {evidence_dir.resolve()}")
 
-    # ── Exit with non-zero if high risk (Jenkins can use this) ───
+    # ── Note high risk ───────────────────────────────────────────
     if plan.overall_risk.value == "high":
         console.print("[yellow]Note: overall risk is HIGH — review manual steps before proceeding.[/yellow]")
 

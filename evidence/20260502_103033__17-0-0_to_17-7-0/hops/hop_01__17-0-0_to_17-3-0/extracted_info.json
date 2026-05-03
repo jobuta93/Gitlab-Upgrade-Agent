@@ -1,0 +1,14 @@
+{
+  "step": "hops/hop_01__17-0-0_to_17-3-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:30:42.518631+00:00",
+  "duration_seconds": 2.3503176249796525,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "notes": "No release notes were found for GitLab 17.3.0, indicating no documented changes or issues for this version."
+  }
+}

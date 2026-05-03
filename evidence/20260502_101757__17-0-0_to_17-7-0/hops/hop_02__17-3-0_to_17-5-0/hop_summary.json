@@ -1,0 +1,19 @@
+{
+  "step": "hops/hop_02__17-3-0_to_17-5-0/hop_summary",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:18:09.878239+00:00",
+  "duration_seconds": null,
+  "notes": "Hop analysis complete \u2014 risk: low",
+  "data": {
+    "from_version": "17.3.0",
+    "to_version": "17.5.0",
+    "required_stop": true,
+    "risk_level": "low",
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "estimated_downtime": "10\u201315 min",
+    "notes": "",
+    "release_url": "https://about.gitlab.com/releases/17.5/"
+  }
+}

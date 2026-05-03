@@ -5,7 +5,7 @@ Stage 1 — Pre-flight Checks.
 Runs a series of checks on the GitLab server via SSH before any upgrade begins.
 Every check result is saved as evidence. Exits non-zero if any CRITICAL check fails.
 
-Jenkins usage:
+Example:
     python scripts/01_preflight.py --evidence-dir evidence/RUN_ID
 """
 from __future__ import annotations

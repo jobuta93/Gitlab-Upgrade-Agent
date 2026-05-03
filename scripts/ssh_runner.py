@@ -85,10 +85,30 @@ class SSHRunner:
 
     @classmethod
     def from_env(cls) -> "SSHRunner":
-        """Build an SSHRunner from environment variables."""
-        raw_host = os.environ.get("GITLAB_HOST", "").replace("https://", "").replace("http://", "").rstrip("/")
+        """Build an SSHRunner from environment variables.
+
+        ``GITLAB_SSH_HOST`` is used when set (hostname or IP for SSH). Otherwise the
+        host is taken from ``GITLAB_HOST`` (scheme/path stripped).
+        """
+        ssh_override = os.environ.get("GITLAB_SSH_HOST", "").strip()
+        if ssh_override:
+            raw_host = (
+                ssh_override.replace("https://", "")
+                .replace("http://", "")
+                .split("/")[0]
+                .rstrip("/")
+            )
+        else:
+            raw_host = (
+                os.environ.get("GITLAB_HOST", "")
+                .replace("https://", "")
+                .replace("http://", "")
+                .rstrip("/")
+            )
         if not raw_host:
-            raise EnvironmentError("GITLAB_HOST is not set.")
+            raise EnvironmentError(
+                "Set GITLAB_SSH_HOST or GITLAB_HOST so SSH knows which host to connect to."
+            )
 
         return cls(
             host=raw_host,

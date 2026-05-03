@@ -5,7 +5,7 @@ Reads evidence artifacts from a run directory and produces
 a self-contained HTML change record suitable for:
   - Attaching to a Jira/ServiceNow change ticket
   - Publishing to Confluence
-  - Storing as a Jenkins build artifact
+  - Archiving alongside evidence JSON in the run directory
   - Email attachment to management
 """
 from __future__ import annotations
@@ -293,7 +293,7 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
         <div>{deprecated_html}</div>
       </div>
       <div>
-        <h3>Manual Steps (Jenkins pauses here)</h3>
+        <h3>Manual Steps (pipeline pauses here)</h3>
         <div>{manual_html}</div>
       </div>
     </div>

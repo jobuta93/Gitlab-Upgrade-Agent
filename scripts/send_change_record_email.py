@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Email the HTML change record after an upgrade (optional Jenkins Stage 6 follow-up).
+Email the HTML change record after an upgrade (optional follow-up to run_pipeline.py).
 
 Uses SMTP from environment variables and attaches evidence_dir/change_record.html.
 

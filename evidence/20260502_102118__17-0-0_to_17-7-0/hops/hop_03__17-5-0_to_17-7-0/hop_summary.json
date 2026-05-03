@@ -1,0 +1,19 @@
+{
+  "step": "hops/hop_03__17-5-0_to_17-7-0/hop_summary",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:21:31.990530+00:00",
+  "duration_seconds": null,
+  "notes": "Hop analysis complete \u2014 risk: low",
+  "data": {
+    "from_version": "17.5.0",
+    "to_version": "17.7.0",
+    "required_stop": false,
+    "risk_level": "low",
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "estimated_downtime": "10\u201315 min",
+    "notes": "No release notes were found for GitLab 17.7.0, indicating no documented changes or issues.",
+    "release_url": "https://about.gitlab.com/releases/17.7/"
+  }
+}

@@ -1,0 +1,6 @@
+.env
+.venv
+__pycache__
+
+# SSH private keys — never commit; generate locally (ssh-keygen)
+.ssh/

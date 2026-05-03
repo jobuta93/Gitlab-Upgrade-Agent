@@ -1,0 +1,14 @@
+{
+  "step": "hops/hop_03__17-5-0_to_17-7-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-02T10:30:47.983481+00:00",
+  "duration_seconds": 1.4620995000004768,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "notes": "Release notes for GitLab 17.7.0 were not found, indicating no documented changes or issues."
+  }
+}

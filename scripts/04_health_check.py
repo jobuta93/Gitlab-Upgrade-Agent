@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Health Check — calls GitLab API and liveness endpoints.
-Used both standalone (by Jenkins) and inline by 03_upgrade_hop.py.
+Used standalone or inline by `03_upgrade_hop.py` and `run_pipeline.py`.
 
-Jenkins usage:
+Example:
     python scripts/04_health_check.py --evidence-dir evidence/RUN_ID --output results.json
 """
 from __future__ import annotations

@@ -6,7 +6,7 @@ Upgrades GitLab from FROM_VERSION to TO_VERSION via SSH.
 Saves full command output as evidence for each sub-step.
 Pauses and prompts for manual steps if any are present in the plan.
 
-Jenkins usage:
+Standalone usage:
     python scripts/03_upgrade_hop.py \\
         --from-version 15.11.8 \\
         --to-version   16.0.8  \\
@@ -73,7 +73,7 @@ def main(
 
     with SSHRunner.from_env() as ssh:
 
-        # ── Manual steps (Jenkins already paused for human confirmation) ──
+        # ── Manual steps (run_pipeline.py prompts before this hop if needed) ──
         if manual_steps:
             _save_manual_steps_evidence(hop_dir, manual_steps)
 
@@ -235,7 +235,7 @@ def _load_manual_steps(ev_dir: Path, to_version: str) -> List[str]:
 
 def _save_manual_steps_evidence(hop_dir: Path, steps: List[str]) -> None:
     data = {
-        "note": "Jenkins paused for human confirmation of these steps before proceeding.",
+        "note": "Operator confirmed manual steps before this hop (run_pipeline.py or equivalent).",
         "confirmed_at": datetime.now(timezone.utc).isoformat(),
         "manual_steps": steps,
     }

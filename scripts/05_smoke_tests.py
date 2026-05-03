@@ -15,7 +15,7 @@ Tests:
   7. Verify final version matches target
   8. Check background migrations complete
 
-Jenkins usage:
+Example:
     python scripts/05_smoke_tests.py \\
         --evidence-dir  evidence/RUN_ID \\
         --target-version 17.10.1 \\

@@ -1,0 +1,38 @@
+# GitLab CE 17.0.0 — local/test instance (official Omnibus image)
+# Docs: https://docs.gitlab.com/ee/install/docker/installation.html
+#
+# Start:   docker compose up -d
+# Logs:    docker compose logs -f gitlab
+# Shell:   docker compose exec gitlab bash
+# Root PW: docker compose exec gitlab grep 'Password:' /etc/gitlab/initial_root_password
+#
+# Browse: http://localhost:8088  (adjust GITLAB_EXTERNAL_URL / ports below)
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:17.0.0-ce.0
+    container_name: gitlab-ce-17
+    hostname: gitlab.local
+    shm_size: "256m"
+    restart: unless-stopped
+    environment:
+      ROOT_PASSWORD: ${ROOT_PASSWORD:-ZyMT9kfQ+FqtsY5gCEa77tKGBOOLHIuf0iyoJEvjRIY=}
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url '${GITLAB_EXTERNAL_URL:-http://localhost:8088}'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222
+        nginx['listen_port'] = 80
+        # Omit or set listen_https true when external_url uses https:// (see GitLab Docker HTTPS docs)
+        nginx['listen_https'] = false
+    ports:
+      - "${GITLAB_HTTP_PORT:-8088}:80"
+      - "${GITLAB_HTTPS_PORT:-8443}:443"
+      - "${GITLAB_SSH_PORT:-2222}:22"
+    volumes:
+      - gitlab_config:/etc/gitlab
+      - gitlab_logs:/var/log/gitlab
+      - gitlab_data:/var/opt/gitlab
+
+volumes:
+  gitlab_config:
+  gitlab_logs:
+  gitlab_data:
