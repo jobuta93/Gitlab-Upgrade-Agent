@@ -150,6 +150,31 @@ def _build_html(manifest: Dict, plan: Dict, evidence_dir: Path) -> str:
   details[open] summary {{ color: #111827; }}
   pre {{ background: #1f2937; color: #f9fafb; border-radius: 6px; padding: 12px;
           font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap; word-break: break-word; }}
+  .manual-step {{ padding: 8px 0; border-bottom: 1px solid #f3f4f6; }}
+  .manual-step:last-child {{ border-bottom: none; }}
+  .manual-step-title {{ font-size: 13px; font-weight: 600; color: #1f2937; margin-bottom: 4px; }}
+  .manual-step-title::before {{ content: "→"; margin-right: 8px; color: #f59e0b; }}
+  .manual-step-details {{ background: #1f2937; color: #f9fafb; border-radius: 4px; padding: 8px 10px;
+                           font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11px;
+                           white-space: pre-wrap; word-break: break-word; margin: 4px 0; }}
+  .manual-step-ref {{ font-size: 11px; margin-top: 3px; }}
+  .release-summary {{ background: #f0f9ff; border: 1px solid #bae6fd; border-left: 4px solid #0ea5e9;
+                       border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }}
+  .release-summary-title {{ font-size: 11px; font-weight: 700; color: #0369a1; text-transform: uppercase;
+                              letter-spacing: .05em; margin-bottom: 6px; }}
+  .release-summary ul {{ list-style: none; margin: 0; padding: 0; }}
+  .release-summary li {{ font-size: 12px; color: #0c4a6e; padding: 3px 0;
+                          border-bottom: 1px solid #e0f2fe; line-height: 1.5; }}
+  .release-summary li:last-child {{ border-bottom: none; }}
+  .release-summary li::before {{ content: "•"; margin-right: 7px; color: #38bdf8; font-weight: 700; }}
+  .pg-notice {{ background: #fffbeb; border: 1px solid #f59e0b; border-left: 4px solid #f59e0b;
+                border-radius: 6px; padding: 12px 14px; margin: 12px 0; }}
+  .pg-notice-title {{ font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase;
+                       letter-spacing: .05em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }}
+  .pg-section {{ margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #fde68a; }}
+  .pg-section:last-child {{ margin-bottom: 0; padding-bottom: 0; border-bottom: none; }}
+  .pg-section-title {{ font-weight: 600; font-size: 13px; color: #78350f; margin-bottom: 4px; }}
+  .pg-section-body {{ font-size: 12px; color: #92400e; line-height: 1.6; }}
 </style>
 </head>
 <body>
@@ -252,6 +277,7 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
         breaking = hop.get("breaking_changes", [])
         manual = hop.get("manual_steps", [])
         deprecated = hop.get("deprecated_configs", [])
+        release_summary = hop.get("release_summary", [])
         downtime = hop.get("estimated_downtime", "—")
         notes = hop.get("notes", "")
         release_url = hop.get("release_url", "")
@@ -260,10 +286,13 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
         required_badge = '<span class="tag tag-red">Required Stop</span>' if required else ""
 
         breaking_html = "".join(f'<span class="tag tag-red">{_esc(c)}</span>' for c in breaking) or "<span class='tag tag-gray'>None</span>"
-        manual_html = "".join(f'<div style="padding:4px 0;border-bottom:1px solid #f3f4f6;font-size:13px">→ {_esc(s)}</div>' for s in manual) or "<span style='color:#9ca3af;font-size:12px'>None — fully automated</span>"
+        manual_html = _build_manual_steps_html(manual)
         deprecated_html = "".join(f'<span class="tag tag-yellow mono">{_esc(c)}</span>' for c in deprecated) or "<span class='tag tag-gray'>None</span>"
+        summary_html = _build_release_summary(release_summary)
 
         release_link = f'<a href="{release_url}" style="font-size:12px;color:#3b82f6">Release notes</a>' if release_url else ""
+
+        pg_notice_html = _build_pg_notice(hop.get("postgresql_upgrade"))
 
         # Try to load pre/post health from evidence files
         hop_slug = f"hop_{i:02d}__{from_v}_to_{to_v}".replace(".", "-")
@@ -285,6 +314,7 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
     </div>
   </div>
   <div class="hop-body">
+    {summary_html}
     <div class="hop-grid">
       <div>
         <h3>Breaking Changes</h3>
@@ -297,6 +327,7 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
         <div>{manual_html}</div>
       </div>
     </div>
+    {pg_notice_html}
     {f'<p style="font-size:12px;color:#4b5563;margin-top:10px"><strong>Notes:</strong> {_esc(notes)}</p>' if notes else ""}
     <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
       <details><summary>Pre-hop Health Check</summary>{pre_health_html}</details>
@@ -307,6 +338,87 @@ def _build_hops_section(hops: List[Dict], evidence_dir: Path) -> str:
 </div>""")
 
     return "\n".join(cards)
+
+
+def _build_manual_steps_html(steps: List[Dict]) -> str:
+    """
+    Render manual steps with title, details block, and reference link.
+    Accepts both new ManualStep dicts and old plain-string format.
+    """
+    if not steps:
+        return "<span style='color:#9ca3af;font-size:12px'>None — fully automated</span>"
+
+    parts = []
+    for step in steps:
+        if isinstance(step, dict):
+            title = step.get("title", "")
+            details = step.get("details", "")
+            ref = step.get("reference_url") or ""
+        else:
+            title, details, ref = str(step), "", ""
+
+        details_html = (
+            f'<div class="manual-step-details">{_esc(details)}</div>' if details else ""
+        )
+        ref_html = (
+            f'<div class="manual-step-ref"><a href="{_esc(ref)}" target="_blank" '
+            f'style="color:#3b82f6">📖 Reference documentation</a></div>'
+            if ref else ""
+        )
+        parts.append(
+            f'<div class="manual-step">'
+            f'<div class="manual-step-title">{_esc(title)}</div>'
+            f'{details_html}{ref_html}'
+            f'</div>'
+        )
+    return "".join(parts)
+
+
+def _build_release_summary(items: List[str]) -> str:
+    """Render a blue summary box listing the key release highlights for a hop."""
+    clean = [i for i in items if i and i.lower() != "none"]
+    if not clean:
+        return ""
+    li_html = "".join(f"<li>{_esc(item)}</li>" for item in clean)
+    return (
+        '<div class="release-summary">'
+        '<div class="release-summary-title">Release Highlights</div>'
+        f'<ul>{li_html}</ul>'
+        '</div>'
+    )
+
+
+def _build_pg_notice(notice: Optional[str]) -> str:
+    """Render a PostgreSQL upgrade notice box for a hop card."""
+    if not notice or not notice.strip():
+        return ""
+
+    # The notice text has sections separated by blank lines.
+    # Each section's first line is the title, the rest is the body.
+    sections_html = []
+    for section in notice.strip().split("\n\n"):
+        lines = [l.strip() for l in section.strip().splitlines() if l.strip()]
+        if not lines:
+            continue
+        title = _esc(lines[0])
+        body_lines = lines[1:]
+        body_html = "<br>".join(_esc(l) for l in body_lines)
+        sections_html.append(
+            f'<div class="pg-section">'
+            f'<div class="pg-section-title">{title}</div>'
+            f'<div class="pg-section-body">{body_html}</div>'
+            f'</div>'
+        )
+
+    if not sections_html:
+        return ""
+
+    return (
+        '<div class="pg-notice">'
+        '<div class="pg-notice-title">⚠ PostgreSQL Upgrade Notice</div>'
+        + "".join(sections_html)
+        + '</div>'
+    )
 
 
 def _build_steps_table(steps: List[Dict]) -> str:

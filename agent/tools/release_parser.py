@@ -67,21 +67,25 @@ def _fetch_from_gitlab_api(version: str) -> Optional[str]:
 
 
 def _fetch_from_blog(version: str) -> Optional[str]:
-    """Construct and fetch the GitLab blog release post URL."""
-    # Try to find the release post via a search
+    """Fetch the GitLab release post from docs.gitlab.com (current location for all versions)."""
     major, minor, _ = _parse_version(version)
-    search_url = (
-        f"https://about.gitlab.com/releases/{major}.{minor}/"
-    )
-    try:
-        resp = httpx.get(search_url, timeout=_TIMEOUT, follow_redirects=True)
-        if resp.status_code == 200:
-            soup = BeautifulSoup(resp.text, "lxml")
-            text = soup.get_text(separator="\n")
-            logger.info(f"[release_parser] Got blog text for {version} ({len(text)} chars)")
-            return text
-    except Exception as e:
-        logger.debug(f"[release_parser] Blog fetch failed for {version}: {e}")
+    # GitLab moved all release notes to docs.gitlab.com.
+    # URL pattern: https://docs.gitlab.com/releases/{major}/gitlab-{major}-{minor}-released/
+    candidates = [
+        f"https://docs.gitlab.com/releases/{major}/gitlab-{major}-{minor}-released/",
+        # Legacy about.gitlab.com as last-resort fallback for very old versions.
+        f"https://about.gitlab.com/releases/{major}.{minor}/",
+    ]
+    for url in candidates:
+        try:
+            resp = httpx.get(url, timeout=_TIMEOUT, follow_redirects=True)
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "lxml")
+                text = soup.get_text(separator="\n")
+                logger.info(f"[release_parser] Got release notes for {version} from {url} ({len(text)} chars)")
+                return text
+        except Exception as e:
+            logger.debug(f"[release_parser] Fetch failed for {url}: {e}")
     return None
 
 
@@ -104,8 +108,20 @@ Analyze the following GitLab {version} release notes and extract:
    Include only changes that could break an existing installation.
 
 2. MANUAL_STEPS: Steps that a system administrator MUST perform manually
-   (cannot be automated). Examples: rake tasks to run before/after upgrade,
-   database migrations requiring manual intervention, config file changes required.
+   (cannot be automated). For EACH step use this exact block format:
+
+   STEP:
+     TITLE: <one-line description>
+     DETAILS: <step-by-step instructions with exact commands, rake tasks, or config changes>
+     REFERENCE: <URL to official GitLab docs, or "none">
+
+   Example:
+   STEP:
+     TITLE: Enable metadata database for container registry
+     DETAILS: Run the following rake task on the GitLab server:
+       sudo gitlab-rake gitlab:container_registry:migrate:enable_metadata_database
+       Verify with: sudo gitlab-rake gitlab:container_registry:migrate:status
+     REFERENCE: https://docs.gitlab.com/ee/administration/packages/container_registry_metadata_database.html
 
 3. DEPRECATED_CONFIGS: gitlab.rb configuration keys that are deprecated or removed
    in this version.
@@ -115,7 +131,12 @@ Analyze the following GitLab {version} release notes and extract:
    - medium: some breaking changes or config changes needed
    - low: bug fixes and minor improvements only
 
-5. NOTES: Any other critical information an admin should know before this upgrade.
+5. RELEASE_SUMMARY: 3–7 bullet points of the most important changes in this release
+   that a system administrator should be aware of. Focus on: security fixes, performance
+   improvements, new admin/config options, database migrations with significant impact,
+   and notable feature changes. Do NOT repeat items from BREAKING_CHANGES or MANUAL_STEPS.
+
+6. NOTES: Any other critical information an admin should know before this upgrade.
 
 Format your response EXACTLY as:
 BREAKING_CHANGES:
@@ -123,14 +144,20 @@ BREAKING_CHANGES:
 - <item>
 
 MANUAL_STEPS:
-- <item>
-- <item>
+STEP:
+  TITLE: <title>
+  DETAILS: <details>
+  REFERENCE: <url or none>
 
 DEPRECATED_CONFIGS:
 - <item>
 - <item>
 
 RISK_LEVEL: <low|medium|high>
+
+RELEASE_SUMMARY:
+- <item>
+- <item>
 
 NOTES: <text>
 
@@ -174,38 +201,90 @@ def _parse_llm_response(text: str) -> Dict:
         "manual_steps": [],
         "deprecated_configs": [],
         "risk_level": "low",
+        "release_summary": [],
         "notes": "",
     }
 
-    sections = {
+    list_sections = {
         "breaking_changes": r"BREAKING_CHANGES:\n(.*?)(?=\nMANUAL_STEPS:|$)",
-        "manual_steps": r"MANUAL_STEPS:\n(.*?)(?=\nDEPRECATED_CONFIGS:|$)",
         "deprecated_configs": r"DEPRECATED_CONFIGS:\n(.*?)(?=\nRISK_LEVEL:|$)",
-        "risk_level": r"RISK_LEVEL:\s*(\w+)",
-        "notes": r"NOTES:\s*(.*?)$",
+        "release_summary": r"RELEASE_SUMMARY:\n(.*?)(?=\nNOTES:|$)",
     }
-
-    for key, pattern in sections.items():
+    for key, pattern in list_sections.items():
         match = re.search(pattern, text, re.DOTALL | re.IGNORECASE)
-        if not match:
-            continue
-
-        value = match.group(1).strip()
-
-        if key == "risk_level":
-            risk = value.lower().strip()
-            result["risk_level"] = risk if risk in ("low", "medium", "high") else "medium"
-        elif key == "notes":
-            result["notes"] = value if value.lower() != "none" else ""
-        else:
+        if match:
             items = [
                 line.lstrip("- •*").strip()
-                for line in value.splitlines()
+                for line in match.group(1).strip().splitlines()
                 if line.strip() and line.strip().lower() != "none"
             ]
             result[key] = items
 
+    # Risk level
+    m = re.search(r"RISK_LEVEL:\s*(\w+)", text, re.IGNORECASE)
+    if m:
+        risk = m.group(1).lower().strip()
+        result["risk_level"] = risk if risk in ("low", "medium", "high") else "medium"
+
+    # Notes
+    m = re.search(r"NOTES:\s*(.*?)$", text, re.DOTALL | re.IGNORECASE)
+    if m:
+        val = m.group(1).strip()
+        result["notes"] = val if val.lower() != "none" else ""
+
+    # Manual steps — parse STEP: blocks; fall back to plain bullet list
+    result["manual_steps"] = _parse_manual_steps(text)
+
     return result
+
+
+def _parse_manual_steps(text: str) -> list:
+    """
+    Parse MANUAL_STEPS section into a list of ManualStep-compatible dicts.
+    Handles both the structured STEP: block format and the old plain bullet list.
+    """
+    # Extract the MANUAL_STEPS section
+    section_match = re.search(
+        r"MANUAL_STEPS:\n(.*?)(?=\nDEPRECATED_CONFIGS:|\nRISK_LEVEL:|$)",
+        text, re.DOTALL | re.IGNORECASE,
+    )
+    if not section_match:
+        return []
+
+    section = section_match.group(1)
+
+    # ── Structured STEP: block format ───────────────────────────
+    step_blocks = re.split(r"\n(?=STEP:)", section.strip(), flags=re.IGNORECASE)
+    structured = []
+    for block in step_blocks:
+        if not re.match(r"STEP:", block.strip(), re.IGNORECASE):
+            continue
+        title_m = re.search(r"TITLE:\s*(.+)", block, re.IGNORECASE)
+        details_m = re.search(r"DETAILS:\s*(.*?)(?=\n\s*REFERENCE:|\Z)", block, re.DOTALL | re.IGNORECASE)
+        ref_m = re.search(r"REFERENCE:\s*(.+)", block, re.IGNORECASE)
+
+        title = title_m.group(1).strip() if title_m else ""
+        details = details_m.group(1).strip() if details_m else ""
+        ref = ref_m.group(1).strip() if ref_m else ""
+        ref_url = ref if ref and ref.lower() not in ("none", "n/a", "-", "") else None
+
+        if title:
+            structured.append({
+                "title": title,
+                "details": details,
+                "reference_url": ref_url,
+            })
+
+    if structured:
+        return structured
+
+    # ── Fallback: plain bullet list (old format) ─────────────────
+    plain = [
+        line.lstrip("- •*").strip()
+        for line in section.splitlines()
+        if line.strip() and line.strip().lower() != "none"
+    ]
+    return [{"title": item, "details": "", "reference_url": None} for item in plain]
 
 
 # ─────────────────────────────────────────────────────────────
@@ -221,6 +300,6 @@ def _parse_version(v: str) -> Tuple[int, int, int]:
 
 
 def get_release_url(version: str) -> str:
-    """Returns the expected URL for a GitLab release blog post."""
+    """Returns the canonical URL for a GitLab release post."""
     major, minor, _ = _parse_version(version)
-    return f"https://about.gitlab.com/releases/{major}.{minor}/"
+    return f"https://docs.gitlab.com/releases/{major}/gitlab-{major}-{minor}-released/"

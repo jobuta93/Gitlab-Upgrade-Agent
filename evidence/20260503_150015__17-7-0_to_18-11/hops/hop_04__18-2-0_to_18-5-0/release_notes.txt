@@ -1,0 +1,277 @@
+GitLab 18.5 release notes | GitLab Docs
+Skip to main content
+
+
+Go to GitLab Docs homepage
+What's new?
+What's new?
+
+
+Get free trial
+
+
+
+
+Toggle menu
+Use GitLab
+GitLab Duo
+Extend
+Install
+Administer
+Subscribe
+Contribute
+Solutions
+GitLab 18.5 release notes
+On October 16, 2025, GitLab 18.5 was released with the following features.
+In addition, we want to thank all of our contributors, including this month’s notable contributor.
+This month’s Notable Contributor: Jose Gabriel Companioni Benitez
+In his blog post 
+“How GitLab Can Boost Your Professional Career”
+,
+Jose shares: “For me, the main advantage that GitLab offers, from a professional development
+point of view, is that it is open source.” He adds, “For GitLab, it’s important
+that anyone can contribute, and for that reason, they have taken the contributor
+onboarding process very seriously.”
+Jose’s journey from first-time contributor in September to Notable Contributor
+in October demonstrates the power of the GitLab collaborative community. Through
+active participation in community office hours, Discord discussions, and pairing
+sessions, Jose found a supportive environment that helped him quickly grow to a
+level 3 contributor with diverse contributions spanning 
+documentation
+,
+
+code
+, and community support.
+The GitLab community offers a welcoming space where contributors
+support one another and grow together. Whether you’re just starting your open-source
+journey or looking to deepen your skills, our community is here to help you succeed.
+To learn more about contributing, see the 
+GitLab Contributor Platform
+.
+Thank you, Jose, for your outstanding work! 🚀
+Primary features
+GitLab Duo Planner, a specialized agent and Product Manager team member (beta)
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com
+Add-ons
+: Duo Core, Duo Pro, Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related issue
+Collaborate with GitLab Duo Planner, a GitLab Duo agent built to support product managers directly within GitLab.
+Instead of manually chasing updates, prioritizing work, or summarizing planning data, GitLab Duo Planner helps you analyze backlogs,
+apply frameworks like RICE or MoSCoW, and surface what truly needs your attention.
+It’s like having a proactive teammate who understands your planning workflow and works with you to make better, faster decisions.
+This feature is currently in beta. Please provide feedback in 
+issue 576622
+.
+GitLab Security Analyst Agent for Duo Agent Catalog (beta)
+Tier
+: Ultimate
+Offering
+: GitLab.com
+Add-ons
+: Duo Core, Duo Pro, Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related epic
+Agents in GitLab Duo Agent Platform can be used to perform tasks and answer complex questions
+within GitLab. Users can either create custom agents to accomplish specific tasks, like creating merge requests or reviewing code,
+or discover GitLab agents using the AI Catalog.
+In GitLab 18.5, we are releasing the GitLab Security Analyst Agent as a beta feature, available in the AI Catalog. To use the GitLab Security Analyst Agent in specific projects, select and enable the agent in GitLab Duo Agentic Chat. The agent can perform the following tasks:
+List all vulnerabilities in a given project.
+Get detailed vulnerability information, including CVE data and EPSS scores.
+Confirm and dismiss vulnerabilities.
+Update vulnerability severity levels.
+Revert vulnerability status back to 
+detected
+.
+Create vulnerability issues, or link vulnerabilities to existing issues.
+With the GitLab Security Analyst Agent, users can perform tedious security workflows through AI-powered automation and intelligent analysis, enabling engineers to focus on genuine threats while the GitLab Security Analyst Agent handles repetitive assessment and documentation. Please note that the GitLab Security Analyst Agent using GitLab Duo Chat is only available for Ultimate customers with the GitLab Duo add-on.
+This feature is in beta, and we welcome your feedback in 
+issue 576916
+.
+Maven virtual registry now available in beta
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentation
+ | 
+Related epic
+GitLab 18.5 introduces a comprehensive web-based interface for Maven virtual registry management. Previously, platform engineers could only configure and manage virtual registries through API calls, which makes routine maintenance tasks cumbersome and requires specialized knowledge.
+This web-based approach significantly reduces operational overhead for platform engineering teams. Common tasks, like clearing stale cache entries, reordering upstreams for performance optimization, and testing connectivity are now point-and-click operations. Development teams gain better visibility into their dependency configuration, enabling more informed discussions about build performance and security policies.
+The Maven virtual registry remains in beta for GitLab Premium and Ultimate customers. Current beta limitations include a maximum of 20 virtual registries per top-level group and 20 upstreams per virtual registry.
+We invite enterprise customers to participate in the Maven virtual registry beta program to help shape the final release. Please consider sharing feedback and suggestions in 
+issue 543045
+.
+Pick up where you left off on the new personal homepage
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentation
+ | 
+Related epic
+You can now access a new personal homepage that consolidates all your important GitLab activities in one place, making it easier to pick up where you left off. The homepage brings together your to-do items, assigned issues, merge requests, review requests, and recently viewed content, helping you navigate GitLab’s large surface area and stay focused on what matters the most to you.
+GPT-5 now available as a model option for GitLab Duo Agentic Chat
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+Add-ons
+: Duo Pro, Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related epic
+OpenAI GPT-5 is now available as a GitLab AI Vendor model when selecting a model for GitLab Duo Agent Platform. When configured by Owners of a top-level group on GitLab.com and instance Administrators on Self-Managed and Dedicated, end-users can select to use GPT-5 with GitLab Duo features. Top-level owners and administrators can continue to set organization-wide model preferences through namespace or instance settings, or allow end-user to choose from all available GitLab AI Vendor models.
+To get started using GPT-5, select your preferred model from the model dropdown list in GitLab Duo Chat.
+Instance-wide compliance and security policy management
+Tier
+: Ultimate
+Offering
+: GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentation
+Enterprise users want to manage their 
+compliance frameworks
+ and 
+security policies
+ across multiple top-level groups.
+This is often the case when all groups in an instance:
+Share the same compliance frameworks. For example, when all projects in a group must adhere to the ISO 27001 standard.
+Enforce similar security policies. For example, when all groups share the same pipeline execution policy.
+With GitLab 18.5, we introduce compliance and security policy groups to centralize the management of security policies and compliance frameworks on an instance for GitLab Self-Managed
+and Dedicated instances. With this release, you can now create, configure, and allocate compliance frameworks and
+security policies from a single top-level group and enforce them across all of the other top-level groups across your instance.
+With a compliance and security policy group, you have a single source of truth
+where you can manage and edit your compliance frameworks and security policies.
+Security and compliance users within the group can then apply compliance frameworks and security policies to all the projects across the instance.
+Compliance and security policy groups make it easier to manage and enforce your compliance and security
+needs across your instance. However, groups still retain the ability to create their own compliance
+frameworks and security policies to address specific situations or workflows that can arise in those groups.
+This feature is for GitLab Self-Managed and Dedicated customers. GitLab.com customers can
+manage frameworks and policies centrally within a single top-level group or namespace using security policy projects.
+Learn more about compliance and security policy groups for 
+compliance frameworks
+ and 
+security policies
+.
+DAST authentication scripts
+Tier
+: Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentation
+ | 
+Related epic
+You can now add scripts to your CI/CD configurations to automate DAST authentication workflows. Authentication scripts enable automating complex authentication flows, including support for time-based, one-time passwords (OTP MFA).
+This enhancement helps your team maintain critical security controls while conducting thorough, automated security scans. By supporting real-world authentication scenarios, scripts reduce friction and ensure accurate security assessments of production software.
+Agentic Core
+Additional triggers for CLI agents
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed
+Add-ons
+: Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related issue
+You can now trigger CLI agents using additional events to give you more flexibility and control over where and when your agents take action across your projects. Along with the existing 
+mention
+ trigger, you can use:
+Assign
+: Trigger agents when a merge request or issue is assigned.
+Assign reviewer
+: Trigger agents when a reviewer is added to a merge request.
+GitLab Duo Agent Platform for GitLab Duo Self-Hosted now in beta
+Tier
+: Premium, Ultimate
+Offering
+: GitLab Self-Managed
+Add-ons
+: Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related issue
+GitLab Duo Agent Platform is now in beta for GitLab Duo Self-Hosted. This feature is available to all Self-Managed GitLab Duo Enterprise customers. Self-Managed instance administrators using AWS Bedrock or Azure OpenAI can configure Anthropic Claude or OpenAI GPT models for use with GitLab Duo Agent Platform. Self-Hosted administrators can also configure
+compatible models
+to use with GitLab Duo Agent Platform.
+Codestral now supported for GitLab Duo Chat (Classic)
+Tier
+: Premium, Ultimate
+Offering
+: GitLab Self-Managed
+Add-ons
+: Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related issue
+You can now use Mistral Codestral on
+GitLab Duo Self-Hosted
+for classic Duo Chat. This model is supported for GitLab Duo Self-Hosted customers on GitLab Self-Managed instances.
+GPT OSS Models compatible with GitLab Duo Agent Platform for GitLab Duo Self-Hosted
+Tier
+: Premium, Ultimate
+Offering
+: GitLab Self-Managed
+Add-ons
+: Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related epic
+You can now use GPT OSS models on GitLab Duo Agent Platform with GitLab Duo Self-Hosted.
+Scale and Deployments
+Enhanced 
+Admin
+ area groups list
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentation
+ | 
+Related epic
+We’ve upgraded the 
+Admin
+ area groups list to provide a more consistent experience for GitLab administrators:
+Delayed deletion protection: Group deletions now follow the same safe deletion flow used throughout GitLab, preventing accidental data loss.
+Faster interactions: Filter, sort, and paginate groups without page reloads for a more responsive experience.
+Consistent interface: The groups list now matches the look and behavior of other group lists across GitLab.
+This update brings the administrator experience in line with GitLab design standards, and adds important safety features to protect your data. Future enhancements to group management will automatically appear in all group lists throughout the platform.
+Updated navigation experience for groups
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+Links
+: 
+Documentat
+
+[...truncated...]

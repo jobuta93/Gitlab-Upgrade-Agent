@@ -1,0 +1,21 @@
+{
+  "step": "hops/hop_06__18-8-0_to_18-11/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:01:02.472742+00:00",
+  "duration_seconds": 1.981350400019437,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "release_summary": [
+      "Vulnerability resolution is now generally available on the GitLab Duo Agent Platform, enhancing security management.",
+      "The GitLab Data Analyst Foundational Agent is now generally available, providing AI-driven data insights.",
+      "The CI Expert Agent is launched in beta, assisting in creating pipelines from GitLab code.",
+      "Automated vulnerability severity overrides are introduced, allowing for more accurate risk assessments.",
+      "Gitaly can now be deployed on Kubernetes, offering more flexibility in infrastructure management."
+    ],
+    "notes": ""
+  }
+}

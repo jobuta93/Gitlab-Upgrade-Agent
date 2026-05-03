@@ -35,6 +35,14 @@ from scripts.ssh_runner import SSHRunner, CommandResult
 app = typer.Typer(add_completion=False)
 logger = logging.getLogger(__name__)
 
+# Idempotent: adds the GitLab CE apt repository only when the source list is absent.
+# Uses the official packages.gitlab.com setup script which handles GPG key + sources.list.d entry.
+_ENSURE_REPO_CMD = (
+    "test -f /etc/apt/sources.list.d/gitlab_gitlab-ce.list "
+    "|| curl -sS https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh | bash"
+    " 2>&1"
+)
+
 
 @app.command()
 def main(
@@ -86,11 +94,56 @@ def main(
         sub_steps.append({"phase": "maintenance_mode_on", **_result_summary(maint_result)})
         print(f"  {'[DRY RUN]' if dry_run else ''} Exit: {maint_result.exit_code}")
 
-        # ── Package upgrade ────────────────────────────────────
-        print(f"\n[2] Installing gitlab-ce={to_version}...")
-        pkg_result = _run_or_dry(ssh, dry_run,
-            f"DEBIAN_FRONTEND=noninteractive apt-get install -y gitlab-ce={to_version}-ce.0 2>&1",
-            timeout=1800)
+        # ── Ensure GitLab apt repository is configured ─────────
+        print(f"\n[2a] Ensuring GitLab apt repository is configured...")
+        repo_result = _run_or_dry(ssh, dry_run, _ENSURE_REPO_CMD, timeout=60)
+        _save_step(hop_dir, "02a_ensure_repo", repo_result)
+        sub_steps.append({"phase": "ensure_repo", **_result_summary(repo_result)})
+        print(f"  Exit: {repo_result.exit_code}")
+
+        # ── Refresh package lists ──────────────────────────────
+        print(f"\n[2b] Refreshing apt package lists...")
+        update_result = _run_or_dry(ssh, dry_run, "apt-get update -qq 2>&1", timeout=120)
+        _save_step(hop_dir, "02b_apt_update", update_result)
+        sub_steps.append({"phase": "apt_update", **_result_summary(update_result)})
+        print(f"  Exit: {update_result.exit_code}")
+
+        # ── Version guard ──────────────────────────────────────
+        print(f"\n[2c] Checking currently installed version...")
+        installed_version = _get_installed_version(ssh) if not dry_run else from_version
+        print(f"  Installed: {installed_version}  →  Target: {to_version}")
+
+        cmp = _compare_versions(installed_version, to_version)
+        if cmp == 0:
+            print(f"  Already at {to_version}, skipping package install.")
+            pkg_result = _skip_result(f"gitlab-ce={to_version} already installed, skipping.")
+        elif cmp > 0:
+            overall_status = "failed"
+            msg = (f"Installed version {installed_version} is NEWER than target {to_version}. "
+                   "Downgrading GitLab is not supported.")
+            print(f"\nFAILED: {msg}")
+            pkg_result = _skip_result(msg, exit_code=1)
+            _save_step(hop_dir, "02_package_install", pkg_result, notes=msg)
+            sub_steps.append({"phase": "package_install", **_result_summary(pkg_result)})
+            _save_hop_summary(hop_dir, started_at, overall_status, sub_steps,
+                              from_version, to_version, hop_index)
+            raise typer.Exit(code=1)
+        else:
+            # ── Stop services before install ───────────────────────
+            # Prevents the dpkg post-install reconfigure from timing out while
+            # trying to restart live processes (e.g. Sidekiq, Puma).
+            print(f"\n[2d] Stopping GitLab services before package install...")
+            stop_result = _run_or_dry(ssh, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+            _save_step(hop_dir, "02d_services_stop", stop_result)
+            sub_steps.append({"phase": "services_stop", **_result_summary(stop_result)})
+            print(f"  Exit: {stop_result.exit_code}")
+
+            # ── Package upgrade ────────────────────────────────────
+            print(f"\n[2e] Installing gitlab-ce={to_version}...")
+            pkg_result = _run_or_dry(ssh, dry_run,
+                f"DEBIAN_FRONTEND=noninteractive apt-get install -y gitlab-ce={to_version}-ce.0 2>&1",
+                timeout=1800)
+
         _save_step(hop_dir, "02_package_install", pkg_result,
                    notes=f"apt-get install gitlab-ce={to_version}")
         sub_steps.append({"phase": "package_install", **_result_summary(pkg_result)})
@@ -107,9 +160,16 @@ def main(
 
         # ── Reconfigure ───────────────────────────────────────
         print(f"\n[3] Running gitlab-ctl reconfigure...")
-        reconf_result = _run_or_dry(ssh, dry_run,
-            "gitlab-ctl reconfigure 2>&1",
-            timeout=600)
+        reconf_result = _run_or_dry(ssh, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
+
+        if not dry_run and not reconf_result.success:
+            # Services may still be partially running from a previous attempt.
+            # Stop everything and retry once before giving up.
+            print(f"  Reconfigure failed (exit {reconf_result.exit_code}), stopping services and retrying...")
+            _run_or_dry(ssh, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+            reconf_result = _run_or_dry(ssh, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
+            print(f"  Retry exit: {reconf_result.exit_code}")
+
         _save_step(hop_dir, "03_reconfigure", reconf_result)
         sub_steps.append({"phase": "reconfigure", **_result_summary(reconf_result)})
         print(f"  Exit: {reconf_result.exit_code}")
@@ -175,6 +235,28 @@ def main(
 # ─────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────
+
+def _get_installed_version(ssh: SSHRunner) -> str:
+    """Return the currently installed gitlab-ce version, e.g. '17.5.0'."""
+    result = ssh.run("dpkg-query -W -f='${Version}' gitlab-ce 2>/dev/null || echo 'unknown'")
+    raw = result.stdout.strip()
+    # Version string from dpkg is like "17.5.0-ce.0"; strip the "-ce.0" suffix.
+    return raw.split("-")[0] if raw and raw != "unknown" else "0.0.0"
+
+
+def _compare_versions(v1: str, v2: str) -> int:
+    """Return -1, 0, or 1 comparing two semver-style version strings."""
+    from packaging.version import Version
+    a, b = Version(v1), Version(v2)
+    return 0 if a == b else (-1 if a < b else 1)
+
+
+def _skip_result(message: str, exit_code: int = 0) -> "CommandResult":
+    return CommandResult(
+        command="(skipped)", stdout=message, stderr="",
+        exit_code=exit_code, duration_seconds=0.0, host="local",
+    )
+
 
 def _run_or_dry(ssh: SSHRunner, dry_run: bool, command: str, timeout: int = 300) -> CommandResult:
     if dry_run:

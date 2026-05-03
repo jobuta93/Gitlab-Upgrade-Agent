@@ -1,0 +1,21 @@
+{
+  "step": "hops/hop_01__17-7-0_to_17-8-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:42.046859+00:00",
+  "duration_seconds": 2.538843900023494,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "release_summary": [
+      "Introduced protected container repositories to enhance security and control in managing container images.",
+      "Deployment information is now consolidated on the release page, improving visibility for release managers.",
+      "Machine learning model experiments tracking is now generally available, offering enhanced data displays and integration.",
+      "Hosted runners on Linux for GitLab Dedicated are now in limited availability, simplifying CI/CD infrastructure management.",
+      "Large M2 Pro hosted runners on macOS are available in beta, offering significant performance improvements for mobile DevOps teams."
+    ],
+    "notes": ""
+  }
+}

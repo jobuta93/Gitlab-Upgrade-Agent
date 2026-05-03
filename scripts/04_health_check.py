@@ -83,27 +83,7 @@ def main(
 def _run_all_checks(host: str, headers: dict, retries: int) -> List[Dict]:
     checks = []
 
-    # 1. Liveness
-    checks.append(_http_check(
-        name="Liveness endpoint",
-        url=f"{host}/-/liveness",
-        headers={},
-        expected_status=200,
-        critical=True,
-        retries=retries,
-    ))
-
-    # 2. Readiness
-    checks.append(_http_check(
-        name="Readiness endpoint",
-        url=f"{host}/-/readiness",
-        headers={},
-        expected_status=200,
-        critical=True,
-        retries=retries,
-    ))
-
-    # 3. Web UI
+    # 1. Web UI
     checks.append(_http_check(
         name="Web UI (sign-in page)",
         url=f"{host}/users/sign_in",

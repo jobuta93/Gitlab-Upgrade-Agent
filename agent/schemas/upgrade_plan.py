@@ -18,6 +18,24 @@ class MaintenanceWindow(str, Enum):
     any = "any"
 
 
+class ManualStep(BaseModel):
+    title: str = Field(
+        description="One-line description of what needs to be done"
+    )
+    details: str = Field(
+        default="",
+        description=(
+            "Step-by-step instructions a technician can follow, including exact commands "
+            "where applicable (e.g. gitlab-rake tasks, gitlab.rb changes, API calls). "
+            "Use newlines to separate sub-steps."
+        ),
+    )
+    reference_url: Optional[str] = Field(
+        default=None,
+        description="Link to the official GitLab documentation page for this step",
+    )
+
+
 class VersionHop(BaseModel):
     from_version: str = Field(description="Source version for this hop")
     to_version: str = Field(description="Target version for this hop")
@@ -29,9 +47,12 @@ class VersionHop(BaseModel):
         default_factory=list,
         description="Removed features, APIs, or config keys that may affect your instance",
     )
-    manual_steps: List[str] = Field(
+    manual_steps: List[ManualStep] = Field(
         default_factory=list,
-        description="Steps that cannot be automated — run_pipeline.py pauses for confirmation before the hop",
+        description=(
+            "Steps that cannot be automated — each with title, detailed instructions, "
+            "and a reference URL. run_pipeline.py pauses for confirmation before the hop."
+        ),
     )
     deprecated_configs: List[str] = Field(
         default_factory=list,
@@ -39,6 +60,27 @@ class VersionHop(BaseModel):
     )
     estimated_downtime: str = Field(
         description="Estimated downtime for this hop (e.g. '15–20 min')"
+    )
+    postgresql_upgrade: Optional[str] = Field(
+        default=None,
+        description=(
+            "Set to a human-readable notice string when this hop requires a PostgreSQL "
+            "major-version upgrade on Omnibus installations "
+            "(e.g. 'PostgreSQL will be upgraded from 13 to 14. Run `gitlab-ctl pg-upgrade` "
+            "after reconfigure completes, then restart services.'). "
+            "Known upgrade checkpoints: GitLab 14.0 (PG 11→12), 15.0 (PG 12→13), "
+            "16.1 (PG 13→14). Leave null when no PostgreSQL upgrade is required."
+        ),
+    )
+    release_summary: List[str] = Field(
+        default_factory=list,
+        description=(
+            "3–7 bullet points summarising the most important changes in this release "
+            "that a system administrator should be aware of when upgrading. "
+            "Focus on: security fixes, performance improvements, new admin/config options, "
+            "database migrations with significant impact, and notable feature changes. "
+            "Do NOT repeat items already in breaking_changes or manual_steps."
+        ),
     )
     notes: str = Field(
         default="",

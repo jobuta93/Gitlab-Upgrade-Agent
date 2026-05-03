@@ -1,0 +1,12 @@
+{
+  "step": "01_version_detection",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:15.224015+00:00",
+  "duration_seconds": 0.09723710000980645,
+  "notes": "Current version read from GitLab API /api/v4/version",
+  "data": {
+    "current_version": "17.7.0",
+    "target_version": "18.11",
+    "gitlab_host": "http://localhost:8088"
+  }
+}

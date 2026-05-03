@@ -1,0 +1,21 @@
+{
+  "step": "hops/hop_04__18-2-0_to_18-5-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:53.257546+00:00",
+  "duration_seconds": 2.4417815000051633,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "release_summary": [
+      "GitLab Duo Planner and Security Analyst Agent introduced in beta, enhancing planning and security workflows.",
+      "Maven virtual registry now available in beta, simplifying registry management with a web-based interface.",
+      "New personal homepage consolidates important activities for easier navigation and focus.",
+      "Instance-wide compliance and security policy management introduced for GitLab Self-Managed and Dedicated instances.",
+      "DAST authentication scripts added to automate complex authentication workflows in CI/CD configurations."
+    ],
+    "notes": ""
+  }
+}

@@ -27,7 +27,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from .evidence import EvidenceCollector, generate_report
 from .llm_factory import create_llm
-from .schemas import UpgradePlan, VersionHop, RiskLevel, MaintenanceWindow
+from .schemas import UpgradePlan, VersionHop, ManualStep, RiskLevel, MaintenanceWindow
 from .tools import (
     get_current_version,
     get_latest_stable_version,
@@ -36,6 +36,7 @@ from .tools import (
     extract_upgrade_info,
     get_release_url,
 )
+from .tools.docs_scraper import resolve_upgrade_path_with_pg_notices
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +166,8 @@ class UpgradeAgent:
         # ── Step 3: Resolve upgrade path ────────────────────────
         logger.info("[Step 3] Resolving upgrade path...")
         t0 = time.monotonic()
-        hop_targets = resolve_upgrade_path(current, target_version)
+        hop_targets_with_pg = resolve_upgrade_path_with_pg_notices(current, target_version)
+        hop_targets = [v for v, _ in hop_targets_with_pg]
         logger.info(f"         Path: {current} → {' → '.join(hop_targets)}")
 
         ec.save_step("02_upgrade_path", {
@@ -173,6 +175,7 @@ class UpgradeAgent:
             "to_version": target_version,
             "hops": hop_targets,
             "total_hops": len(hop_targets),
+            "pg_notices": {v: n for v, n in hop_targets_with_pg if n},
         }, duration_seconds=time.monotonic() - t0,
            notes="Upgrade path resolved from GitLab docs required stops")
 
@@ -181,9 +184,9 @@ class UpgradeAgent:
         hops: List[VersionHop] = []
         previous = current
 
-        for i, hop_target in enumerate(hop_targets, 1):
+        for i, (hop_target, pg_notice) in enumerate(hop_targets_with_pg, 1):
             hop_ev = ec.hop_dir(i, previous, hop_target)
-            hop = self._analyse_hop(previous, hop_target, hop_ev)
+            hop = self._analyse_hop(previous, hop_target, hop_ev, pg_notice=pg_notice)
             hops.append(hop)
             previous = hop_target
 
@@ -213,7 +216,13 @@ class UpgradeAgent:
     # Private helpers
     # ─────────────────────────────────────────────────────────────
 
-    def _analyse_hop(self, from_version: str, to_version: str, hop_ev=None) -> VersionHop:
+    def _analyse_hop(
+        self,
+        from_version: str,
+        to_version: str,
+        hop_ev=None,
+        pg_notice: Optional[str] = None,
+    ) -> VersionHop:
         """Fetch release notes and run LLM extraction for one version hop."""
         from .evidence.collector import HopEvidence
         logger.info(f"   Analysing hop: {from_version} → {to_version}")
@@ -245,9 +254,11 @@ class UpgradeAgent:
             required_stop=is_required,
             risk_level=RiskLevel(info["risk_level"]),
             breaking_changes=info["breaking_changes"],
-            manual_steps=info["manual_steps"],
+            manual_steps=[ManualStep(**s) for s in info.get("manual_steps", [])],
             deprecated_configs=info["deprecated_configs"],
             estimated_downtime=_estimate_downtime(info),
+            release_summary=info.get("release_summary", []),
+            postgresql_upgrade=pg_notice,
             notes=info["notes"],
             release_url=get_release_url(to_version),
         )
@@ -345,7 +356,7 @@ def _format_analysis_for_llm(hops: List[VersionHop]) -> str:
             section.extend(f"    - {c}" for c in hop.breaking_changes)
         if hop.manual_steps:
             section.append("  Manual steps:")
-            section.extend(f"    - {s}" for s in hop.manual_steps)
+            section.extend(f"    - {s.title}" for s in hop.manual_steps)
         if hop.notes:
             section.append(f"  Notes: {hop.notes}")
         parts.append("\n".join(section))

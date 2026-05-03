@@ -1,0 +1,243 @@
+GitLab 17.11 release notes | GitLab Docs
+Skip to main content
+
+
+Go to GitLab Docs homepage
+What's new?
+What's new?
+
+
+Get free trial
+
+
+
+
+Toggle menu
+Use GitLab
+GitLab Duo
+Extend
+Install
+Administer
+Subscribe
+Contribute
+Solutions
+GitLab 17.11 release notes
+On April 17, 2025, GitLab 17.11 was released with the following features.
+In addition, we want to thank all of our contributors, including this month’s notable contributor.
+This month’s Notable Contributor: Heidi Berry
+For 17.11, we’re delighted to recognize 
+Heidi Berry
+ as our Notable Contributor!
+Heidi has been a standout contributor to the 
+GitLab Terraform Provider
+ and 
+client-go
+ projects. Over the past several releases, she has consistently delivered highly requested features including the ability to use 
+custom roles with Group SAML links
+, support for setting 
+branch protection defaults for group
+, and automatic 
+token rotation for service account tokens
+.
+Beyond feature development, Heidi has been instrumental in maintenance activities - 
+helping with issue backlog refinement
+, 
+updating older tests for improved readability
+, and 
+enhancing documentation with better examples
+. Her contributions to client-go are particularly valuable as this library powers many downstream projects that both customers and GitLab use to interact with GitLab, including the Terraform provider and glab.
+“If you have ever wanted to try your hand at open source contributing, try out client-go and terraform-provider-GitLab,” says Heidi. “They have great documentation to get you started, and supportive maintainers ready to help. I have enjoyed using these projects to learn the go language in a practical way.”
+Heidi was nominated by another community contributor, 
+Patrick Rice
+, who is an Enterprise Architect at Kingland and member of the GitLab community Core Team. Patrick says: “With over 100 merged contributions so far across the 17 release cycle and more issue comments, Heidi has been a great help to GitLab and Terraform. Thank you so much for your contributions!”
+“Heidi does phenomenal work,” said 
+Timo Furrer
+, Senior Backend Engineer in Deploy::Environments at GitLab. “She regularly goes the extra mile and implements the necessary SDK code in client-go. Heidi not only contributes a lot of code, but also helps with issue triaging. It’s an immense help and it’s the reason community-driven projects like these can sustain.”
+Heidi is a Lead Software Engineer at The Co-operative Group, where she helps make developer experience efficient, secure and as effortless as possible.
+Thank you, Heidi, for your tremendous contributions to GitLab!
+Primary features
+Customize compliance frameworks with requirements and compliance controls
+Tier
+: Ultimate
+Offering
+: GitLab.com
+Links
+: 
+Documentation
+Previously, compliance frameworks in GitLab could be created as a label to identify that your project has certain
+compliance requirements or needs additional oversight. This label could then be used as a scoping mechanism to
+ensure that security policies could be enforced on all projects within a group.
+In this release, we are introducing a new way for compliance managers to get more in-depth compliance monitoring
+in GitLab through ‘requirements’.
+With requirements, as part of a custom compliance framework, you can define specific requirements from a number of
+different compliance standards, laws, and regulations that must be followed as an organization.
+We are also expanding the number of compliance controls (previously known as compliance checks) that we offer from
+five to over 50! These 50 out-of-the-box (OOTB) controls can be mapped to the compliance framework requirements.
+These controls check particular project, security, and merge request settings across your GitLab instance to help
+you meet requirements under a number of different compliance standards, laws, and regulations such as SOC2, NIST,
+ISO 27001, and the GitLab CIS Benchmark.
+Adherence to these controls is reflected in standard adherence report, which is redesigned to take into account
+requirements and the mapping of controls to those requirements.
+In addition to expanding our OOTB controls, we now allow users to map requirements to external controls, which can
+be for items, programs, or systems that exist outside the GitLab platform. These mappings allow you to use the
+GitLab compliance centre as the single source of truth when it comes to your compliance monitoring and audit
+evidence needs.
+GitLab Eclipse plugin available in beta
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com
+Add-ons
+: Duo Pro, Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related epic
+We’re thrilled to announce the beta release of the GitLab Eclipse plugin, now available in the 
+Eclipse Marketplace
+. This powerful new plugin extends GitLab’s Duo features directly into your Eclipse IDE, giving you seamless access to Duo Chat and AI-powered code suggestions.
+As the plugin is currently in beta, we’re actively improving features, including expanding authentication options, and refining the final user experience. Your feedback is invaluable. Please share your thoughts to help us make the GitLab Eclipse plugin even better by adding your feedback 
+in issue 162
+.
+More GitLab Duo features now available on GitLab Duo Self-Hosted
+Tier
+: Ultimate
+Add-ons
+: Duo Enterprise
+Links
+: 
+Documentation
+ | 
+Related epic
+You can now use more 
+GitLab Duo
+ features with GitLab Duo Self-Hosted in your GitLab Self-Managed instance. The following features are available in beta:
+Root Cause Analysis
+Vulnerability Explanation
+Vulnerability Resolution
+AI Impact Dashboard
+Discussion Summary
+Merge Request Commit Message
+Merge Request Summary
+GitLab Duo for the CLI
+Code Review Summary
+ is also available on GitLab Duo Self-Hosted as an experiment.
+Extension marketplace for Web IDE on self-managed instances
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab.com
+Links
+: 
+Documentation
+We’re thrilled to announce the launch of the extension marketplace in the Web IDE for self-managed users. With the extension marketplace, you can discover, install, and manage third-party extensions to enhance your development experience.
+By default, the GitLab instance is configured to use the Open VSX extension registry. To activate this, follow the 
+enable with default extension registry
+ steps.
+If you want to use your own or custom registry, you also have the option to 
+connect a custom extension registry
+. This provides you with more flexibility to manage available extensions.
+After enabling the extension marketplace, individual users must still opt in to use it. They can do this by going to the 
+Integrations
+ section in their 
+Preferences
+ settings.
+It’s important to note that some extensions require a local runtime environment and are not compatible with the web-only version. Despite this, you can still choose from thousands of available extensions to boost your productivity and customize your workflow.
+GitLab Duo with Amazon Q is generally available
+Tier
+: Ultimate
+Links
+: 
+Documentation
+ | 
+Related epic
+We’re excited to announce general availability for GitLab Duo with Amazon Q, a joint offering that brings together the comprehensive GitLab AI-powered DevSecOps platform with autonomous Amazon Q AI agents in a single, integrated solution. GitLab Duo with Amazon Q integrates AI agents directly into development workflows, allowing developers to accelerate key tasks without switching tools. Acting as intelligent assistants within the GitLab DevSecOps platform, these agents automate time-consuming processes like code generation, testing, reviews, and Java modernization, helping teams focus on innovation while maintaining security and quality standards.
+GitLab Duo with Amazon Q provides major benefits for development teams:
+Streamline feature development from idea to code: use 
+/q dev
+, which will convert an issue description directly into merge-ready code in minutes.
+Modernize legacy code without the headache: use 
+/q transform
+ to automate the entire Java modernization process.
+Accelerate code reviews without sacrificing quality: use 
+/q review
+ to get instant, intelligent feedback on code quality and security directly in merge requests.
+Automate testing to ship with confidence: use 
+/q test
+ to generate comprehensive unit tests that understand your application logic.
+Enhance security with protected container tags
+Tier
+: Free, Premium, Ultimate
+Links
+: 
+Documentation
+ | 
+Related issue
+Container registries are critical infrastructure for modern DevSecOps teams. Until now, GitLab users with the Developer role or higher could push and delete any container tag in their projects, creating risks of accidental or unauthorized changes to production-critical container images.
+With protected container tags, you now have fine-grained control over who can push or delete specific container tags. You can:
+Create up to five protection rules per project.
+Use RE2 regex patterns to protect tags like 
+latest
+, semantic versions (for example, 
+v1.0.0
+), or stable release tags (for example, 
+main-stable
+).
+Restrict push and delete operations to Maintainer, Owner, or Administrator roles.
+Prevent protected tags from being removed by cleanup policies.
+This feature requires the next-generation container registry, which is already enabled by default on GitLab.com. For GitLab Self-Managed instance, you’ll need to enable the 
+metadata database
+ to use protected container tags.
+Safeguard your registry with protected Maven packages
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab.com
+Links
+: 
+Documentation
+ | 
+Related issue
+We’re thrilled to introduce support for protected Maven packages to enhance the security and stability of your GitLab package registry. Accidental modification of packages can disrupt the entire development process. With protected packages, you can safeguard your most important dependencies against unintended changes.
+In GitLab 17.11, you can now protect Maven packages by creating protection rules. If a package matches a protection rule, only specified users can push new versions of the package. Package protection rules prevent accidental overwrites, improve compliance with regulatory requirements, and reduce the need for manual oversight.
+Protected packages
+ support for Maven and other package formats are all community contributions from 
+gerardo-navarro
+ and the Siemens crew. Thank you, Gerardo, and the rest of the crew from Siemens for their many contributions to GitLab! If you want to learn more about how Gerardo and the Siemens crew contributed this change, check out this 
+video
+ in which Gerardo shares his learnings and best practices for contributing to GitLab based on his experience as an external contributor.
+Epic, issue, and task custom fields
+Tier
+: Premium, Ultimate
+Offering
+: GitLab.com
+Links
+: 
+Documentation
+ | 
+Related epic
+With this release, you can configure text, number, single-select,
+and multi-select custom fields for issues, epics, tasks, objectives, and key
+results. While labels have been the primary way to categorize work items up
+to this point, custom fields provide a more user-friendly approach for adding
+structured metadata to your planning artifacts.
+Custom fields are configured in your top-level group and cascade to all subgroups and projects.
+You can map fields to one or more work item types and filter by custom field values in the issues and epics lists.
+New issue look now generally available
+Tier
+: Free, Premium, Ultimate
+Offering
+: GitLab.com
+Links
+: 
+Documentation
+ | 
+Related issue
+As of this release, the new issue look is generally available and replaces the legacy issue experience. Issues now share a common framework with epics and tasks, featuring real-time updates and workflow improvements:
+Drawer view:
+ You can open items from lists or boards in a drawer for quick viewing without leaving your current context. A button at the top lets you expand to a full-page view.
+Change type:
+ Convert types between epics, issues, and tasks using the “Change type” a
+
+[...truncated...]

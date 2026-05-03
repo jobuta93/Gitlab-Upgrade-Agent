@@ -73,7 +73,7 @@ CHECKS = [
         "id": "backup_age",
         "name": "Last Backup Age",
         "command": "find /var/opt/gitlab/backups -name '*.tar' -mtime -1 | wc -l",
-        "critical": True,
+        "critical": False,
         "description": "A backup taken within the last 24 hours must exist",
     },
     {

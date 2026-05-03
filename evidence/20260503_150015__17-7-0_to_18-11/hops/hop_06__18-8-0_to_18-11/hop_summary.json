@@ -1,0 +1,27 @@
+{
+  "step": "hops/hop_06__18-8-0_to_18-11/hop_summary",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:01:02.480293+00:00",
+  "duration_seconds": null,
+  "notes": "Hop analysis complete \u2014 risk: low",
+  "data": {
+    "from_version": "18.8.0",
+    "to_version": "18.11",
+    "required_stop": true,
+    "risk_level": "low",
+    "breaking_changes": [],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "estimated_downtime": "10\u201315 min",
+    "postgresql_upgrade": "Upgrade to 18.9 fails with PostgreSQL CheckViolation\nAffects: All installation methods Affected versions: 18.9.0, 18.9.1\nWhen upgrading a self-managed GitLab instance to GitLab 18.9.0 or 18.9.1, the upgrade fails during database migrations with:\nPG::CheckViolation: ERROR: check constraint \"check_xxxxxxxx\" of relation \"tablename\" is violated by some row\nThis issue was caused by a bug fixed in GitLab 18.10 (see merge request 224446 ). The fix was also backported and should be included in the next GitLab 18.9 patch release (see merge request 225026 ).\nHowever, the bug can cause batched background migrations to be skipped silently due to the single-record bug. When upgrading to v18.8,batched background migrations targeting tables with a single record were incorrectly marked as finished without ever executing. This left data unbackfilled, causing upgrade failures on self-managed instances.\nA proposed fix (see merge request 225461 ) resets affected batched background migrations from finished / finalized back to paused so the scheduler re-executes them. It scopes to migrations with queued_migration_version between 18.5 and 18.8 where min_value = max_value or min_cursor = max_cursor .\nYou have two options:\nApply the workaround now to complete your upgrade immediately. Wait for the complete fix and upgrade after a release contains it.\nThe following Knowledge Base articles describe workarounds for five known symptoms:\nPG::CheckViolation: ERROR: check constraint \"check_96233d37c0\" of relation \"pool_repositories\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_f6590fe2c1\" of relation \"gpg_key_subkeys\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_17a3a18e31\" of relation \"user_agent_details\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_ddd6f289f4\" of relation \"commit_user_mentions\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_e69372e45f\" of relation \"suggestions\" is violated by some row\n\nPostgreSQL version 17.7 upgrade on GitLab 18.11\nAffects: Linux package, Docker, Geo Affected versions: 18.11.0\nUpgrading to GitLab 18.11 triggers an automatic upgrade to PostgreSQL 17.7 for single-node Linux package installations.\nAutomatic database version upgrades only apply to single-node instances when using the Linux package.\nFor Geo deployments, PostgreSQL upgrades must be deliberately scheduled and planned because a major version upgrade requires re-initializing PostgreSQL replication to Geo secondaries.\nThis may result in larger than expected downtime.",
+    "release_summary": [
+      "Vulnerability resolution is now generally available on the GitLab Duo Agent Platform, enhancing security management.",
+      "The GitLab Data Analyst Foundational Agent is now generally available, providing AI-driven data insights.",
+      "The CI Expert Agent is launched in beta, assisting in creating pipelines from GitLab code.",
+      "Automated vulnerability severity overrides are introduced, allowing for more accurate risk assessments.",
+      "Gitaly can now be deployed on Kubernetes, offering more flexibility in infrastructure management."
+    ],
+    "notes": "",
+    "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-11-released/"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "step": "hops/hop_05__18-5-0_to_18-8-0/hop_summary",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:57.322054+00:00",
+  "duration_seconds": null,
+  "notes": "Hop analysis complete \u2014 risk: medium",
+  "data": {
+    "from_version": "18.5.0",
+    "to_version": "18.8.0",
+    "required_stop": true,
+    "risk_level": "medium",
+    "breaking_changes": [
+      "`WaitForServicesTimeout` no longer supports `-1` to disable timeout in GitLab Runner."
+    ],
+    "manual_steps": [],
+    "deprecated_configs": [],
+    "estimated_downtime": "10\u201315 min",
+    "postgresql_upgrade": null,
+    "release_summary": [
+      "GitLab Duo Agent Platform is now generally available, offering AI orchestration across the software development lifecycle.",
+      "GitLab Duo Planner Agent and Security Analyst Agent are now generally available, enhancing planning and security workflows.",
+      "Auto-dismiss irrelevant vulnerabilities with new vulnerability management policies.",
+      "C/C++ support in Advanced SAST is now generally available, improving security scanning capabilities.",
+      "Group Owners can now disable SSH keys for enterprise users, enhancing security controls."
+    ],
+    "notes": "",
+    "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-8-released/"
+  }
+}

@@ -35,6 +35,47 @@ sys.path.insert(0, str(ROOT))
 
 app = typer.Typer(add_completion=False)
 
+# Static table of GitLab versions that require a PostgreSQL major-version upgrade on Omnibus.
+# Keys are the *to_version* of the hop (prefix-matched on major.minor).
+# Used as a fallback when the AI agent did not populate `postgresql_upgrade` on the hop.
+_PG_UPGRADE_NOTICES: dict[str, str] = {
+    "14.0": (
+        "PostgreSQL bundled upgrade: PG 11 → 12.\n"
+        "  After `gitlab-ctl reconfigure` completes, run:\n"
+        "    gitlab-ctl pg-upgrade -V 12\n"
+        "  Then restart all services: gitlab-ctl restart"
+    ),
+    "15.0": (
+        "PostgreSQL bundled upgrade: PG 12 → 13.\n"
+        "  After `gitlab-ctl reconfigure` completes, run:\n"
+        "    gitlab-ctl pg-upgrade -V 13\n"
+        "  Then restart all services: gitlab-ctl restart"
+    ),
+    "16.1": (
+        "PostgreSQL bundled upgrade: PG 13 → 14.\n"
+        "  After `gitlab-ctl reconfigure` completes, run:\n"
+        "    gitlab-ctl pg-upgrade -V 14\n"
+        "  Then restart all services: gitlab-ctl restart"
+    ),
+}
+
+
+def _get_pg_notice(hop: Dict[str, Any]) -> Optional[str]:
+    """Return a PostgreSQL upgrade notice for this hop, or None if none applies."""
+    # Prefer what the AI agent explicitly filled in.
+    ai_notice: Optional[str] = hop.get("postgresql_upgrade")
+    if ai_notice:
+        return ai_notice
+
+    # Fallback: check static table by major.minor prefix of to_version.
+    to_v: str = str(hop.get("to_version", ""))
+    parts = to_v.split(".")
+    if len(parts) >= 2:
+        key = f"{parts[0]}.{parts[1]}"
+        return _PG_UPGRADE_NOTICES.get(key)
+
+    return None
+
 
 def _run(cmd: List[str], *, cwd: Path = ROOT) -> None:
     typer.echo("+ " + " ".join(cmd))
@@ -353,10 +394,38 @@ def main(
 
         typer.echo(typer.style(f"\n── Hop {i}/{len(hops)}: {from_v} → {to_v} ──\n", bold=True))
 
+        pg_notice = _get_pg_notice(hop)
+        if pg_notice and not dry_run:
+            typer.echo(typer.style("=" * 60, fg=typer.colors.YELLOW))
+            typer.echo(typer.style("  ⚠  PostgreSQL upgrade required for this hop", fg=typer.colors.YELLOW, bold=True))
+            typer.echo(typer.style("=" * 60, fg=typer.colors.YELLOW))
+            for line in pg_notice.splitlines():
+                typer.echo(typer.style(f"  {line}", fg=typer.colors.YELLOW))
+            typer.echo(typer.style("=" * 60, fg=typer.colors.YELLOW))
+            typer.echo()
+            if not yes:
+                typer.confirm(
+                    "Acknowledge PostgreSQL upgrade notice and continue?",
+                    default=False,
+                    abort=True,
+                )
+
         if manual_steps and not dry_run:
             typer.echo(typer.style("Manual steps required before this hop:", fg=typer.colors.YELLOW))
-            for line in manual_steps:
-                typer.echo(f"  • {line}")
+            for step in manual_steps:
+                # Support both ManualStep dicts (new) and plain strings (old plan files)
+                if isinstance(step, dict):
+                    title = step.get("title", str(step))
+                    details = step.get("details", "")
+                    ref = step.get("reference_url") or ""
+                else:
+                    title, details, ref = str(step), "", ""
+                typer.echo(f"  • {title}")
+                if details:
+                    for line in details.splitlines():
+                        typer.echo(typer.style(f"      {line}", fg=typer.colors.BRIGHT_BLACK))
+                if ref:
+                    typer.echo(typer.style(f"      Ref: {ref}", fg=typer.colors.BLUE))
             if not yes:
                 typer.confirm("Confirm these manual steps are done, then proceed?", default=False)
 

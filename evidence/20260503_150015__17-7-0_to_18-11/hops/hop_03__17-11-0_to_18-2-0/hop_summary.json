@@ -1,0 +1,33 @@
+{
+  "step": "hops/hop_03__17-11-0_to_18-2-0/hop_summary",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:48.946902+00:00",
+  "duration_seconds": null,
+  "notes": "Hop analysis complete \u2014 risk: medium",
+  "data": {
+    "from_version": "17.11.0",
+    "to_version": "18.2.0",
+    "required_stop": true,
+    "risk_level": "medium",
+    "breaking_changes": [],
+    "manual_steps": [
+      {
+        "title": "Enable metadata database for immutable container tags",
+        "details": "To use immutable container tags on GitLab Self-Managed instances, you must enable the metadata database.",
+        "reference_url": null
+      }
+    ],
+    "deprecated_configs": [],
+    "estimated_downtime": "15\u201325 min",
+    "postgresql_upgrade": "PostgreSQL 14 not supported\nAffects: All installation methods Affected versions: 18.0.0\nPostgreSQL 14 is not supported starting from GitLab 18 .\nUpgrade PostgreSQL to at least version 16.5 before upgrading to GitLab 18.0 or later. For more information, see installation requirements .\nAutomatic database version upgrades only apply to single node instances when using the Linux package.\nIn all other cases, like Geo instances, PostgreSQL with high availability using the\nLinux package, or using an external PostgreSQL database (like Amazon RDS), you must upgrade PostgreSQL manually. See upgrading a Geo instance for detailed steps.\n\nPostgreSQLci_job_artifactserror\nAffects: All installation methods Affected versions: 18.1.0, 18.1.1\nGitLab versions 18.1.0 and 18.1.1 show errors in PostgreSQL logs such as ERROR: relation \"ci_job_artifacts\" does not exist at ... .\nThese errors in the logs can be safely ignored but could trigger monitoring alerts, including on Geo sites. To resolve this issue, update to GitLab 18.1.2 or later.",
+    "release_summary": [
+      "Introduced Duo Agent Platform in IDEs for enhanced AI-driven code interaction.",
+      "Added custom workflow statuses for issues and tasks to better track work item progress.",
+      "Launched a new merge request homepage for improved navigation and workload management.",
+      "Introduced immutable container tags to enhance security by preventing modifications after creation.",
+      "Released a new group overview compliance dashboard for aggregated compliance management."
+    ],
+    "notes": "",
+    "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-2-released/"
+  }
+}

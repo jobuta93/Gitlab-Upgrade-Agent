@@ -1,0 +1,27 @@
+{
+  "step": "hops/hop_03__17-11-0_to_18-2-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:48.940657+00:00",
+  "duration_seconds": 2.078736299998127,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [
+      {
+        "title": "Enable metadata database for immutable container tags",
+        "details": "To use immutable container tags on GitLab Self-Managed instances, you must enable the metadata database.",
+        "reference_url": null
+      }
+    ],
+    "deprecated_configs": [],
+    "risk_level": "medium",
+    "release_summary": [
+      "Introduced Duo Agent Platform in IDEs for enhanced AI-driven code interaction.",
+      "Added custom workflow statuses for issues and tasks to better track work item progress.",
+      "Launched a new merge request homepage for improved navigation and workload management.",
+      "Introduced immutable container tags to enhance security by preventing modifications after creation.",
+      "Released a new group overview compliance dashboard for aggregated compliance management."
+    ],
+    "notes": ""
+  }
+}

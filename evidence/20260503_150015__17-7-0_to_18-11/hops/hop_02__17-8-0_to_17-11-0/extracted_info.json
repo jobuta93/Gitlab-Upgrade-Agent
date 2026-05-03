@@ -1,0 +1,29 @@
+{
+  "step": "hops/hop_02__17-8-0_to_17-11-0/extracted_info",
+  "status": "success",
+  "recorded_at": "2026-05-03T15:00:45.672355+00:00",
+  "duration_seconds": 2.263053399976343,
+  "notes": "Breaking changes, manual steps, risk extracted by LLM",
+  "data": {
+    "breaking_changes": [],
+    "manual_steps": [
+      {
+        "title": "Enable metadata database for protected container tags",
+        "details": "To use protected container tags, you must enable the metadata database on your GitLab Self-Managed instance. Run the following rake task on the GitLab server:\n    sudo gitlab-rake gitlab:container_registry:migrate:enable_metadata_database",
+        "reference_url": "https://docs.gitlab.com/ee/administration/packages/container_registry_metadata_database.html"
+      }
+    ],
+    "deprecated_configs": [],
+    "risk_level": "low",
+    "release_summary": [
+      "Introduced over 50 new compliance controls for enhanced compliance monitoring.",
+      "Beta release of GitLab Eclipse plugin for seamless integration with Eclipse IDE.",
+      "More GitLab Duo features are now available on GitLab Duo Self-Hosted.",
+      "Launched extension marketplace for Web IDE on self-managed instances.",
+      "General availability of GitLab Duo with Amazon Q for AI-powered DevSecOps.",
+      "Introduced protected container tags for enhanced security in container registries.",
+      "Support for protected Maven packages to safeguard package registries."
+    ],
+    "notes": ""
+  }
+}
