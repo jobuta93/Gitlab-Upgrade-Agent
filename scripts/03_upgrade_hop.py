@@ -6,6 +6,11 @@ Upgrades GitLab from FROM_VERSION to TO_VERSION via SSH.
 Saves full command output as evidence for each sub-step.
 Pauses and prompts for manual steps if any are present in the plan.
 
+Supports both single-node (GITLAB_SSH_HOST) and multi-node
+(GITLAB_APP_NODES) topologies via SSHRunnerPool.  In multi-node mode:
+  • Package install, repo setup, reconfigure — run on ALL app nodes.
+  • db:migrate, maintenance mode, version verify — PRIMARY node only.
+
 Standalone usage:
     python scripts/03_upgrade_hop.py \\
         --from-version 15.11.8 \\
@@ -30,7 +35,7 @@ from dotenv import load_dotenv
 load_dotenv()
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from scripts.ssh_runner import SSHRunner, CommandResult
+from scripts.ssh_runner import SSHRunner, SSHRunnerPool, CommandResult
 
 app = typer.Typer(add_completion=False)
 logger = logging.getLogger(__name__)
@@ -79,128 +84,148 @@ def main(
     pre_health = _run_health_check(ev_dir, tag="pre", hop_dir=hop_dir)
     sub_steps.append({"phase": "pre_health", **pre_health})
 
-    with SSHRunner.from_env() as ssh:
+    with SSHRunnerPool.from_env() as pool:
+        node_label = f"{len(pool.all_nodes)} node(s)" if pool.is_multi_node else "single node"
+        print(f"  Connected to {node_label}. Primary: {pool.primary.host}")
+        if pool.is_external_pg:
+            print("  External PostgreSQL detected — gitlab-ctl pg-upgrade will be skipped.")
 
         # ── Manual steps (run_pipeline.py prompts before this hop if needed) ──
         if manual_steps:
             _save_manual_steps_evidence(hop_dir, manual_steps)
 
-        # ── Enable maintenance mode ────────────────────────────
-        print(f"\n[1] Enabling maintenance mode...")
-        maint_result = _run_or_dry(ssh, dry_run,
+        # ── Enable maintenance mode (PRIMARY only) ─────────────
+        print(f"\n[1] Enabling maintenance mode on {pool.primary.host}...")
+        maint_result = _run_or_dry(pool.primary, dry_run,
             "gitlab-rails runner \"Gitlab::CurrentSettings.update!(maintenance_mode: true)\" 2>&1",
             timeout=60)
         _save_step(hop_dir, "01_maintenance_mode_on", maint_result)
         sub_steps.append({"phase": "maintenance_mode_on", **_result_summary(maint_result)})
         print(f"  {'[DRY RUN]' if dry_run else ''} Exit: {maint_result.exit_code}")
 
-        # ── Ensure GitLab apt repository is configured ─────────
-        print(f"\n[2a] Ensuring GitLab apt repository is configured...")
-        repo_result = _run_or_dry(ssh, dry_run, _ENSURE_REPO_CMD, timeout=60)
-        _save_step(hop_dir, "02a_ensure_repo", repo_result)
-        sub_steps.append({"phase": "ensure_repo", **_result_summary(repo_result)})
-        print(f"  Exit: {repo_result.exit_code}")
+        # ── Ensure GitLab apt repository is configured (ALL nodes) ─
+        print(f"\n[2a] Ensuring GitLab apt repository is configured on all nodes...")
+        repo_results = _run_or_dry_on_all(pool, dry_run, _ENSURE_REPO_CMD, timeout=60)
+        _save_multi_step(hop_dir, "02a_ensure_repo", repo_results)
+        sub_steps.append({"phase": "ensure_repo", **_multi_result_summary(repo_results)})
+        _print_node_exits(repo_results)
 
-        # ── Refresh package lists ──────────────────────────────
-        print(f"\n[2b] Refreshing apt package lists...")
-        update_result = _run_or_dry(ssh, dry_run, "apt-get update -qq 2>&1", timeout=120)
-        _save_step(hop_dir, "02b_apt_update", update_result)
-        sub_steps.append({"phase": "apt_update", **_result_summary(update_result)})
-        print(f"  Exit: {update_result.exit_code}")
+        # ── Refresh package lists (ALL nodes) ─────────────────
+        print(f"\n[2b] Refreshing apt package lists on all nodes...")
+        update_results = _run_or_dry_on_all(pool, dry_run, "apt-get update -qq 2>&1", timeout=120)
+        _save_multi_step(hop_dir, "02b_apt_update", update_results)
+        sub_steps.append({"phase": "apt_update", **_multi_result_summary(update_results)})
+        _print_node_exits(update_results)
 
-        # ── Version guard ──────────────────────────────────────
-        print(f"\n[2c] Checking currently installed version...")
-        installed_version = _get_installed_version(ssh) if not dry_run else from_version
+        # ── Version guard (PRIMARY) ────────────────────────────
+        print(f"\n[2c] Checking currently installed version on {pool.primary.host}...")
+        installed_version = _get_installed_version(pool.primary) if not dry_run else from_version
         print(f"  Installed: {installed_version}  →  Target: {to_version}")
 
         cmp = _compare_versions(installed_version, to_version)
         if cmp == 0:
             print(f"  Already at {to_version}, skipping package install.")
-            pkg_result = _skip_result(f"gitlab-ce={to_version} already installed, skipping.")
+            pkg_results = [_skip_result(f"gitlab-ce={to_version} already installed, skipping.", host=n.host)
+                           for n in pool.all_nodes]
         elif cmp > 0:
             overall_status = "failed"
             msg = (f"Installed version {installed_version} is NEWER than target {to_version}. "
                    "Downgrading GitLab is not supported.")
             print(f"\nFAILED: {msg}")
-            pkg_result = _skip_result(msg, exit_code=1)
-            _save_step(hop_dir, "02_package_install", pkg_result, notes=msg)
-            sub_steps.append({"phase": "package_install", **_result_summary(pkg_result)})
+            pkg_results = [_skip_result(msg, exit_code=1, host=n.host) for n in pool.all_nodes]
+            _save_multi_step(hop_dir, "02_package_install", pkg_results, notes=msg)
+            sub_steps.append({"phase": "package_install", **_multi_result_summary(pkg_results)})
             _save_hop_summary(hop_dir, started_at, overall_status, sub_steps,
                               from_version, to_version, hop_index)
             raise typer.Exit(code=1)
         else:
-            # ── Stop services before install ───────────────────────
+            # ── Stop services before install (ALL nodes) ───────────
             # Prevents the dpkg post-install reconfigure from timing out while
             # trying to restart live processes (e.g. Sidekiq, Puma).
-            print(f"\n[2d] Stopping GitLab services before package install...")
-            stop_result = _run_or_dry(ssh, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
-            _save_step(hop_dir, "02d_services_stop", stop_result)
-            sub_steps.append({"phase": "services_stop", **_result_summary(stop_result)})
-            print(f"  Exit: {stop_result.exit_code}")
+            print(f"\n[2d] Stopping GitLab services on all nodes...")
+            stop_results = _run_or_dry_on_all(pool, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+            _save_multi_step(hop_dir, "02d_services_stop", stop_results)
+            sub_steps.append({"phase": "services_stop", **_multi_result_summary(stop_results)})
+            _print_node_exits(stop_results)
 
-            # ── Package upgrade ────────────────────────────────────
-            print(f"\n[2e] Installing gitlab-ce={to_version}...")
-            pkg_result = _run_or_dry(ssh, dry_run,
-                f"DEBIAN_FRONTEND=noninteractive apt-get install -y gitlab-ce={to_version}-ce.0 2>&1",
-                timeout=1800)
+            # ── Package upgrade (ALL nodes) ────────────────────────
+            print(f"\n[2e] Installing gitlab-ce={to_version} on all nodes...")
+            install_cmd = f"DEBIAN_FRONTEND=noninteractive apt-get install -y gitlab-ce={to_version}-ce.0 2>&1"
+            pkg_results = _run_or_dry_on_all(pool, dry_run, install_cmd, timeout=1800)
 
-        _save_step(hop_dir, "02_package_install", pkg_result,
-                   notes=f"apt-get install gitlab-ce={to_version}")
-        sub_steps.append({"phase": "package_install", **_result_summary(pkg_result)})
+        _save_multi_step(hop_dir, "02_package_install", pkg_results,
+                         notes=f"apt-get install gitlab-ce={to_version}")
+        sub_steps.append({"phase": "package_install", **_multi_result_summary(pkg_results)})
 
-        if not dry_run and not pkg_result.success:
+        failed_installs = [r for r in pkg_results if not r.success and not dry_run]
+        if failed_installs:
             overall_status = "failed"
+            hosts = ", ".join(r.host for r in failed_installs)
             _save_hop_summary(hop_dir, started_at, overall_status, sub_steps,
                               from_version, to_version, hop_index)
-            print(f"\nFAILED: Package installation failed (exit {pkg_result.exit_code})")
+            print(f"\nFAILED: Package installation failed on: {hosts}")
             print(f"Evidence: {hop_dir.resolve()}")
             raise typer.Exit(code=1)
 
-        print(f"  Package installed successfully" if not dry_run else "  [DRY RUN] Would install package")
+        print(f"  Package installed successfully on all nodes" if not dry_run
+              else "  [DRY RUN] Would install package on all nodes")
 
-        # ── Reconfigure ───────────────────────────────────────
-        print(f"\n[3] Running gitlab-ctl reconfigure...")
-        reconf_result = _run_or_dry(ssh, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
+        # ── Reconfigure (ALL nodes) ────────────────────────────
+        print(f"\n[3] Running gitlab-ctl reconfigure on all nodes...")
+        reconf_results = []
+        for node in pool.all_nodes:
+            r = _run_or_dry(node, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
+            if not dry_run and not r.success:
+                # Stop services and retry once on this node before giving up.
+                print(f"  Reconfigure failed on {node.host} (exit {r.exit_code}), retrying...")
+                _run_or_dry(node, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+                r = _run_or_dry(node, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
+                print(f"  Retry exit on {node.host}: {r.exit_code}")
+            reconf_results.append(r)
 
-        if not dry_run and not reconf_result.success:
-            # Services may still be partially running from a previous attempt.
-            # Stop everything and retry once before giving up.
-            print(f"  Reconfigure failed (exit {reconf_result.exit_code}), stopping services and retrying...")
-            _run_or_dry(ssh, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
-            reconf_result = _run_or_dry(ssh, dry_run, "gitlab-ctl reconfigure 2>&1", timeout=600)
-            print(f"  Retry exit: {reconf_result.exit_code}")
+        _save_multi_step(hop_dir, "03_reconfigure", reconf_results)
+        sub_steps.append({"phase": "reconfigure", **_multi_result_summary(reconf_results)})
+        _print_node_exits(reconf_results)
 
-        _save_step(hop_dir, "03_reconfigure", reconf_result)
-        sub_steps.append({"phase": "reconfigure", **_result_summary(reconf_result)})
-        print(f"  Exit: {reconf_result.exit_code}")
-
-        # ── DB migrations ─────────────────────────────────────
-        print(f"\n[4] Running database migrations...")
-        migrate_result = _run_or_dry(ssh, dry_run,
+        # ── DB migrations (PRIMARY only) ───────────────────────
+        print(f"\n[4] Running database migrations on {pool.primary.host} (primary only)...")
+        migrate_result = _run_or_dry(pool.primary, dry_run,
             "gitlab-rake db:migrate 2>&1",
             timeout=1800)
         _save_step(hop_dir, "04_db_migrate", migrate_result)
         sub_steps.append({"phase": "db_migrate", **_result_summary(migrate_result)})
         print(f"  Exit: {migrate_result.exit_code}")
 
-        # ── Verify installed version ───────────────────────────
-        print(f"\n[5] Verifying installed version...")
-        ver_result = ssh.run("gitlab-rake gitlab:env:info 2>&1 | head -20")
+        # ── PostgreSQL upgrade (PRIMARY, Omnibus-bundled only) ─
+        # Skipped when GITLAB_PG_EXTERNAL=true (managed by DBA externally).
+        if not pool.is_external_pg:
+            pg_upgrade_cmd = _detect_pg_upgrade_cmd(pool.primary) if not dry_run else None
+            if pg_upgrade_cmd:
+                print(f"\n[4b] Running PostgreSQL upgrade on {pool.primary.host}...")
+                pg_result = _run_or_dry(pool.primary, dry_run, pg_upgrade_cmd, timeout=900)
+                _save_step(hop_dir, "04b_pg_upgrade", pg_result,
+                           notes="Omnibus bundled PostgreSQL major-version upgrade")
+                sub_steps.append({"phase": "pg_upgrade", **_result_summary(pg_result)})
+                print(f"  Exit: {pg_result.exit_code}")
+
+        # ── Verify installed version (PRIMARY) ────────────────
+        print(f"\n[5] Verifying installed version on {pool.primary.host}...")
+        ver_result = pool.primary.run("gitlab-rake gitlab:env:info 2>&1 | head -20")
         _save_step(hop_dir, "05_version_verify", ver_result,
                    notes="Verify GitLab version after package install")
         sub_steps.append({"phase": "version_verify", **_result_summary(ver_result)})
 
-        # ── System check ──────────────────────────────────────
-        print(f"\n[6] Running gitlab:check...")
-        check_result = _run_or_dry(ssh, dry_run,
+        # ── System check (PRIMARY) ─────────────────────────────
+        print(f"\n[6] Running gitlab:check on {pool.primary.host}...")
+        check_result = _run_or_dry(pool.primary, dry_run,
             "gitlab-rake gitlab:check SANITIZE=true 2>&1",
             timeout=300)
         _save_step(hop_dir, "06_gitlab_check", check_result)
         sub_steps.append({"phase": "gitlab_check", **_result_summary(check_result)})
 
-        # ── Disable maintenance mode ───────────────────────────
-        print(f"\n[7] Disabling maintenance mode...")
-        maint_off_result = _run_or_dry(ssh, dry_run,
+        # ── Disable maintenance mode (PRIMARY only) ────────────
+        print(f"\n[7] Disabling maintenance mode on {pool.primary.host}...")
+        maint_off_result = _run_or_dry(pool.primary, dry_run,
             "gitlab-rails runner \"Gitlab::CurrentSettings.update!(maintenance_mode: false)\" 2>&1",
             timeout=60)
         _save_step(hop_dir, "07_maintenance_mode_off", maint_off_result)
@@ -233,7 +258,7 @@ def main(
 
 
 # ─────────────────────────────────────────────────────────────
-# Helpers
+# Single-node helpers
 # ─────────────────────────────────────────────────────────────
 
 def _get_installed_version(ssh: SSHRunner) -> str:
@@ -244,6 +269,21 @@ def _get_installed_version(ssh: SSHRunner) -> str:
     return raw.split("-")[0] if raw and raw != "unknown" else "0.0.0"
 
 
+def _detect_pg_upgrade_cmd(ssh: SSHRunner) -> str | None:
+    """Return the gitlab-ctl pg-upgrade command if a PG upgrade is pending, else None."""
+    r = ssh.run("gitlab-ctl pg-upgrade --help 2>&1 | head -3")
+    # pg-upgrade only exists in Omnibus; check whether upgrading is needed.
+    check = ssh.run(
+        "gitlab-ctl pg-upgrade-check 2>&1 || true"
+    )
+    if "already" in check.stdout.lower() or "up to date" in check.stdout.lower():
+        return None
+    # If pg-upgrade-check indicates an upgrade is needed, return the command.
+    if check.exit_code == 0 and "upgrade" not in check.stdout.lower():
+        return None
+    return "gitlab-ctl pg-upgrade 2>&1"
+
+
 def _compare_versions(v1: str, v2: str) -> int:
     """Return -1, 0, or 1 comparing two semver-style version strings."""
     from packaging.version import Version
@@ -251,27 +291,61 @@ def _compare_versions(v1: str, v2: str) -> int:
     return 0 if a == b else (-1 if a < b else 1)
 
 
-def _skip_result(message: str, exit_code: int = 0) -> "CommandResult":
+def _skip_result(message: str, exit_code: int = 0, host: str = "local") -> "CommandResult":
     return CommandResult(
         command="(skipped)", stdout=message, stderr="",
-        exit_code=exit_code, duration_seconds=0.0, host="local",
+        exit_code=exit_code, duration_seconds=0.0, host=host,
     )
 
 
 def _run_or_dry(ssh: SSHRunner, dry_run: bool, command: str, timeout: int = 300) -> CommandResult:
     if dry_run:
-        from scripts.ssh_runner import CommandResult
         return CommandResult(
             command=command, stdout=f"[DRY RUN] {command}", stderr="",
-            exit_code=0, duration_seconds=0.0, host="dry-run",
+            exit_code=0, duration_seconds=0.0, host=ssh.host,
         )
     return ssh.run(command, timeout=timeout)
 
+
+# ─────────────────────────────────────────────────────────────
+# Multi-node helpers
+# ─────────────────────────────────────────────────────────────
+
+def _run_or_dry_on_all(
+    pool: SSHRunnerPool, dry_run: bool, command: str, timeout: int = 300
+) -> List[CommandResult]:
+    """Run *command* on all nodes in *pool*, respecting dry_run."""
+    return [_run_or_dry(node, dry_run, command, timeout) for node in pool.all_nodes]
+
+
+def _print_node_exits(results: List[CommandResult]) -> None:
+    for r in results:
+        status = "OK" if r.success else f"FAILED (exit {r.exit_code})"
+        print(f"  {r.host}: {status}")
+
+
+# ─────────────────────────────────────────────────────────────
+# Evidence helpers
+# ─────────────────────────────────────────────────────────────
 
 def _save_step(hop_dir: Path, name: str, result: CommandResult, notes: str = "") -> None:
     data = {**result.to_dict(), "notes": notes}
     (hop_dir / f"{name}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     (hop_dir / f"{name}.log").write_text(result.full_output(), encoding="utf-8")
+
+
+def _save_multi_step(
+    hop_dir: Path, name: str, results: List[CommandResult], notes: str = ""
+) -> None:
+    """Save results from multiple nodes for a single logical step."""
+    combined = {
+        "notes": notes,
+        "overall_success": all(r.success for r in results),
+        "nodes": [r.to_dict() for r in results],
+    }
+    (hop_dir / f"{name}.json").write_text(json.dumps(combined, indent=2), encoding="utf-8")
+    log_parts = [f"=== Node: {r.host} ===\n{r.full_output()}" for r in results]
+    (hop_dir / f"{name}.log").write_text("\n\n".join(log_parts), encoding="utf-8")
 
 
 def _result_summary(result: CommandResult) -> dict:
@@ -280,6 +354,17 @@ def _result_summary(result: CommandResult) -> dict:
         "success": result.success,
         "duration_seconds": round(result.duration_seconds, 2),
         "timestamp": result.timestamp,
+    }
+
+
+def _multi_result_summary(results: List[CommandResult]) -> dict:
+    all_success = all(r.success for r in results)
+    return {
+        "exit_code": 0 if all_success else 1,
+        "success": all_success,
+        "duration_seconds": round(max(r.duration_seconds for r in results), 2),
+        "timestamp": results[0].timestamp if results else "",
+        "nodes": [r.host for r in results],
     }
 
 

@@ -227,3 +227,124 @@ class SSHRunner:
 
     def __exit__(self, *_) -> None:
         self.disconnect()
+
+
+class SSHRunnerPool:
+    """
+    Manages SSH connections to one or more GitLab application nodes.
+
+    Single-node backward compat: when ``GITLAB_APP_NODES`` is not set the pool
+    contains exactly one runner built from the standard ``GITLAB_SSH_HOST`` env
+    vars, so all existing callers continue to work without changes.
+
+    Multi-node usage (set these in .env):
+        GITLAB_APP_NODES=192.168.1.10,192.168.1.11
+        GITLAB_PRIMARY_NODE=192.168.1.10   # runs db:migrate; defaults to first
+        GITLAB_PG_EXTERNAL=true            # skip gitlab-ctl pg-upgrade guidance
+
+    Usage:
+        with SSHRunnerPool.from_env() as pool:
+            pool.run_on_all("apt-get update -qq 2>&1")
+            pool.primary.run("gitlab-rake db:migrate 2>&1")
+    """
+
+    def __init__(
+        self,
+        runners: List["SSHRunner"],
+        primary_host: str = "",
+        is_external_pg: bool = False,
+    ) -> None:
+        if not runners:
+            raise ValueError("SSHRunnerPool requires at least one runner.")
+        self._runners = runners
+        self._primary_host = primary_host or runners[0].host
+        self.is_external_pg = is_external_pg
+
+    @classmethod
+    def from_env(cls) -> "SSHRunnerPool":
+        """Build a pool from environment variables.
+
+        Falls back to a single-runner pool using ``SSHRunner.from_env()`` when
+        ``GITLAB_APP_NODES`` is not set, preserving full backward compatibility.
+        """
+        is_external_pg = os.environ.get("GITLAB_PG_EXTERNAL", "false").strip().lower() in (
+            "true", "1", "yes"
+        )
+        app_nodes_raw = os.environ.get("GITLAB_APP_NODES", "").strip()
+
+        if app_nodes_raw:
+            hosts = [h.strip() for h in app_nodes_raw.split(",") if h.strip()]
+            primary_host = os.environ.get("GITLAB_PRIMARY_NODE", hosts[0]).strip()
+            username = os.environ.get("GITLAB_SSH_USER", "ubuntu")
+            key_path = os.environ.get("GITLAB_SSH_KEY_PATH")
+            password = os.environ.get("GITLAB_SSH_PASSWORD")
+            port = int(os.environ.get("GITLAB_SSH_PORT", "22"))
+            timeout = int(os.environ.get("SSH_TIMEOUT", "300"))
+            runners = [
+                SSHRunner(
+                    host=h,
+                    username=username,
+                    key_path=key_path,
+                    password=password,
+                    port=port,
+                    timeout=timeout,
+                )
+                for h in hosts
+            ]
+            return cls(runners, primary_host=primary_host, is_external_pg=is_external_pg)
+
+        # Single-node fallback — identical behaviour to the old SSHRunner.from_env()
+        runner = SSHRunner.from_env()
+        return cls([runner], primary_host=runner.host, is_external_pg=is_external_pg)
+
+    # ── Node accessors ─────────────────────────────────────────
+
+    @property
+    def primary(self) -> "SSHRunner":
+        """Return the primary application node (runs db:migrate)."""
+        for r in self._runners:
+            if r.host == self._primary_host:
+                return r
+        return self._runners[0]
+
+    @property
+    def all_nodes(self) -> List["SSHRunner"]:
+        """Return all application nodes ordered primary-first."""
+        primary = self.primary
+        others = [r for r in self._runners if r.host != primary.host]
+        return [primary] + others
+
+    @property
+    def is_multi_node(self) -> bool:
+        return len(self._runners) > 1
+
+    # ── Bulk operations ────────────────────────────────────────
+
+    def run_on_all(
+        self,
+        command: str,
+        timeout: Optional[int] = None,
+        raise_on_error: bool = False,
+    ) -> List["CommandResult"]:
+        """Run *command* on every node sequentially; return all results."""
+        return [
+            node.run(command, timeout=timeout, raise_on_error=raise_on_error)
+            for node in self.all_nodes
+        ]
+
+    # ── Lifecycle ──────────────────────────────────────────────
+
+    def connect_all(self) -> None:
+        for runner in self._runners:
+            runner.connect()
+
+    def disconnect_all(self) -> None:
+        for runner in self._runners:
+            runner.disconnect()
+
+    def __enter__(self) -> "SSHRunnerPool":
+        self.connect_all()
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.disconnect_all()

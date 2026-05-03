@@ -18,6 +18,32 @@ class MaintenanceWindow(str, Enum):
     any = "any"
 
 
+class NodeRole(str, Enum):
+    app = "app"                # GitLab Rails / Puma / Sidekiq
+    gitaly = "gitaly"          # Gitaly (Git storage)
+    postgresql = "postgresql"  # PostgreSQL database
+
+
+class TopologyNode(BaseModel):
+    host: str = Field(description="IP address or hostname of the node")
+    role: NodeRole = Field(description="Role this node plays in the GitLab installation")
+    primary: bool = Field(
+        default=False,
+        description=(
+            "True for the primary application node. "
+            "Only one app node runs db:migrate and background migration checks."
+        ),
+    )
+    external: bool = Field(
+        default=False,
+        description=(
+            "True when this node is NOT managed by Omnibus GitLab "
+            "(e.g. an external PostgreSQL server or a dedicated Gitaly cluster). "
+            "External nodes are excluded from `gitlab-ctl` commands."
+        ),
+    )
+
+
 class ManualStep(BaseModel):
     title: str = Field(
         description="One-line description of what needs to be done"
@@ -102,6 +128,14 @@ class UpgradePlan(BaseModel):
         description="True if any hop is a required stop (cannot be skipped)"
     )
     upgrade_path: List[VersionHop] = Field(description="Ordered list of version hops")
+    topology: List[TopologyNode] = Field(
+        default_factory=list,
+        description=(
+            "Infrastructure topology: list of nodes participating in this upgrade. "
+            "Populated by run_pipeline.py from GITLAB_APP_NODES / GITLAB_PG_HOST env vars, "
+            "not by the AI agent. Empty list means single-node Omnibus (default)."
+        ),
+    )
     pre_upgrade_actions: List[str] = Field(
         description="Actions to take before starting the upgrade sequence"
     )

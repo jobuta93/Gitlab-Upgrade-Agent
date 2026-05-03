@@ -60,21 +60,81 @@ _PG_UPGRADE_NOTICES: dict[str, str] = {
 }
 
 
+_IS_EXTERNAL_PG: bool = os.environ.get("GITLAB_PG_EXTERNAL", "false").strip().lower() in (
+    "true", "1", "yes"
+)
+
+_EXTERNAL_PG_SUFFIX = (
+    "\n\n  NOTE: External PostgreSQL detected (GITLAB_PG_EXTERNAL=true).\n"
+    "  The `gitlab-ctl pg-upgrade` command does NOT apply here.\n"
+    "  The DBA must upgrade the PostgreSQL server on {pg_host} manually\n"
+    "  using pg_upgrade, pg_dumpall/restore, or their cloud provider's upgrade tool\n"
+    "  BEFORE this hop is executed."
+)
+
+
 def _get_pg_notice(hop: Dict[str, Any]) -> Optional[str]:
     """Return a PostgreSQL upgrade notice for this hop, or None if none applies."""
     # Prefer what the AI agent explicitly filled in.
     ai_notice: Optional[str] = hop.get("postgresql_upgrade")
-    if ai_notice:
-        return ai_notice
+    if not ai_notice:
+        # Fallback: check static table by major.minor prefix of to_version.
+        to_v: str = str(hop.get("to_version", ""))
+        parts = to_v.split(".")
+        if len(parts) >= 2:
+            key = f"{parts[0]}.{parts[1]}"
+            ai_notice = _PG_UPGRADE_NOTICES.get(key)
 
-    # Fallback: check static table by major.minor prefix of to_version.
-    to_v: str = str(hop.get("to_version", ""))
-    parts = to_v.split(".")
-    if len(parts) >= 2:
-        key = f"{parts[0]}.{parts[1]}"
-        return _PG_UPGRADE_NOTICES.get(key)
+    if not ai_notice:
+        return None
 
-    return None
+    if _IS_EXTERNAL_PG:
+        pg_host = os.environ.get("GITLAB_PG_HOST", "the PostgreSQL server")
+        ai_notice += _EXTERNAL_PG_SUFFIX.format(pg_host=pg_host)
+
+    return ai_notice
+
+
+def _build_topology_from_env() -> List[Dict[str, Any]]:
+    """Build a topology list from env vars for inclusion in saved evidence."""
+    nodes: List[Dict[str, Any]] = []
+
+    app_nodes_raw = os.environ.get("GITLAB_APP_NODES", "").strip()
+    if app_nodes_raw:
+        hosts = [h.strip() for h in app_nodes_raw.split(",") if h.strip()]
+        primary_host = os.environ.get("GITLAB_PRIMARY_NODE", hosts[0]).strip()
+        for h in hosts:
+            nodes.append({"host": h, "role": "app", "primary": h == primary_host, "external": False})
+    else:
+        ssh_host = (
+            os.environ.get("GITLAB_SSH_HOST", "")
+            or os.environ.get("GITLAB_HOST", "localhost")
+        ).replace("https://", "").replace("http://", "").rstrip("/")
+        nodes.append({"host": ssh_host, "role": "app", "primary": True, "external": False})
+
+    pg_host = os.environ.get("GITLAB_PG_HOST", "").strip()
+    if pg_host:
+        nodes.append({"host": pg_host, "role": "postgresql", "primary": False, "external": _IS_EXTERNAL_PG})
+
+    return nodes
+
+
+def _stamp_topology(evidence_dir: Path, topology: List[Dict[str, Any]]) -> None:
+    """Write topology into 00_upgrade_plan.json so the HTML report can render it."""
+    plan_file = evidence_dir / "00_upgrade_plan.json"
+    if not plan_file.exists():
+        return
+    try:
+        raw = json.loads(plan_file.read_text(encoding="utf-8"))
+        inner = raw.get("data", raw)
+        inner["topology"] = topology
+        if "data" in raw:
+            raw["data"] = inner
+        else:
+            raw = inner
+        plan_file.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _run(cmd: List[str], *, cwd: Path = ROOT) -> None:
@@ -337,6 +397,29 @@ def main(
     plan = _load_plan(ev_path, plan_path)
     target_version = plan["target_version"]
     hops: List[Dict[str, Any]] = plan.get("upgrade_path") or []
+
+    # ── Topology summary ────────────────────────────────────────
+    topology = _build_topology_from_env()
+    plan["topology"] = topology
+    # Persist topology into the evidence plan so the HTML report can render it.
+    _stamp_topology(ev_path, topology)
+
+    typer.echo(typer.style("── Target topology ──", bold=True))
+    for node in topology:
+        role_tag = f"[{node['role']}]"
+        flags = []
+        if node.get("primary"):
+            flags.append("primary")
+        if node.get("external"):
+            flags.append("external")
+        flag_str = f"  ({', '.join(flags)})" if flags else ""
+        typer.echo(f"  {role_tag:<14} {node['host']}{flag_str}")
+    if _IS_EXTERNAL_PG:
+        typer.echo(typer.style(
+            "  ⚠  External PostgreSQL — DBA must run pg_upgrade manually before hops that require it.",
+            fg=typer.colors.YELLOW,
+        ))
+    typer.echo()
 
     # ── Stage 1 — Preflight ─────────────────────────────────────
     _run(
