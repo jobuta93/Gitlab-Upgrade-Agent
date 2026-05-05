@@ -27,7 +27,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List
+from typing import List, Set
 
 import typer
 from dotenv import load_dotenv
@@ -70,9 +70,9 @@ def main(
     manual_steps = _load_manual_steps(ev_dir, to_version)
 
     print(f"\n{'='*60}")
-    print(f"Stage 4 — Upgrade Hop {hop_index}: {from_version} → {to_version}")
+    print(f"Stage 4 - Upgrade Hop {hop_index}: {from_version} -> {to_version}")
     if manual_steps:
-        print(f"  ⚠  {len(manual_steps)} manual step(s) required before this hop")
+        print(f"  [!] {len(manual_steps)} manual step(s) required before this hop")
     print(f"{'='*60}")
 
     started_at = datetime.now(timezone.utc).isoformat()
@@ -120,7 +120,7 @@ def main(
         # ── Version guard (PRIMARY) ────────────────────────────
         print(f"\n[2c] Checking currently installed version on {pool.primary.host}...")
         installed_version = _get_installed_version(pool.primary) if not dry_run else from_version
-        print(f"  Installed: {installed_version}  →  Target: {to_version}")
+        print(f"  Installed: {installed_version}  ->  Target: {to_version}")
 
         cmp = _compare_versions(installed_version, to_version)
         if cmp == 0:
@@ -142,8 +142,15 @@ def main(
             # ── Stop services before install (ALL nodes) ───────────
             # Prevents the dpkg post-install reconfigure from timing out while
             # trying to restart live processes (e.g. Sidekiq, Puma).
-            print(f"\n[2d] Stopping GitLab services on all nodes...")
-            stop_results = _run_or_dry_on_all(pool, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+            #
+            # IMPORTANT: do NOT stop bundled PostgreSQL on Omnibus single-node installs.
+            # The `gitlab-ce` dpkg scripts may run an automatic SQL backup during install
+            # and it requires the DB to be reachable.
+            print(f"\n[2d] Stopping GitLab services on all nodes (keep PostgreSQL up when bundled)...")
+            stop_results = [
+                _stop_services_for_upgrade(node, dry_run=dry_run, external_pg=pool.is_external_pg)
+                for node in pool.all_nodes
+            ]
             _save_multi_step(hop_dir, "02d_services_stop", stop_results)
             sub_steps.append({"phase": "services_stop", **_multi_result_summary(stop_results)})
             _print_node_exits(stop_results)
@@ -223,6 +230,48 @@ def main(
         _save_step(hop_dir, "06_gitlab_check", check_result)
         sub_steps.append({"phase": "gitlab_check", **_result_summary(check_result)})
 
+        # ── Service status (ALL nodes) ─────────────────────────
+        print(f"\n[6b] Verifying services are running (gitlab-ctl status) on all nodes...")
+        status_results = _run_or_dry_on_all(pool, dry_run, "gitlab-ctl status 2>&1", timeout=120)
+        _save_multi_step(hop_dir, "06b_ctl_status", status_results,
+                         notes="Verify all GitLab services are running after reconfigure/migrations")
+        sub_steps.append({"phase": "ctl_status", **_multi_result_summary(status_results)})
+        _print_node_exits(status_results)
+
+        # ── Service recovery (ALL nodes) ───────────────────────
+        # If any services are down, try to start them and re-check status.
+        if not dry_run:
+            print(f"\n[6c] Recovering any down services (start + recheck)...")
+            recovery_results: List[CommandResult] = []
+            for r in status_results:
+                down = _parse_down_services(r.stdout)
+                if not down:
+                    recovery_results.append(
+                        CommandResult(
+                            command="(no-op)",
+                            stdout="All services were running; no recovery needed.",
+                            stderr="",
+                            exit_code=0,
+                            duration_seconds=0.0,
+                            host=r.host,
+                        )
+                    )
+                    continue
+
+                cmd = _service_recovery_loop_shell(max_passes=3)
+                # Re-use a fresh SSHRunner for this host by finding it in the pool.
+                node = next(n for n in pool.all_nodes if n.host == r.host)
+                recovery_results.append(_run_or_dry(node, dry_run=False, command=cmd, timeout=600))
+
+            _save_multi_step(
+                hop_dir,
+                "06c_service_recovery",
+                recovery_results,
+                notes="Attempted to start/restart any services reported as down, then re-checked status",
+            )
+            sub_steps.append({"phase": "service_recovery", **_multi_result_summary(recovery_results)})
+            _print_node_exits(recovery_results)
+
         # ── Disable maintenance mode (PRIMARY only) ────────────
         print(f"\n[7] Disabling maintenance mode on {pool.primary.host}...")
         maint_off_result = _run_or_dry(pool.primary, dry_run,
@@ -247,9 +296,9 @@ def main(
     finished_at = datetime.now(timezone.utc).isoformat()
     print(f"\n{'='*60}")
     if overall_status == "success":
-        print(f"Hop {hop_index} completed: {from_version} → {to_version}")
+        print(f"Hop {hop_index} completed: {from_version} -> {to_version}")
     else:
-        print(f"Hop {hop_index} FAILED: {from_version} → {to_version}")
+        print(f"Hop {hop_index} FAILED: {from_version} -> {to_version}")
 
     print(f"Evidence: {hop_dir.resolve()}")
 
@@ -305,6 +354,96 @@ def _run_or_dry(ssh: SSHRunner, dry_run: bool, command: str, timeout: int = 300)
             exit_code=0, duration_seconds=0.0, host=ssh.host,
         )
     return ssh.run(command, timeout=timeout)
+
+
+def _stop_services_for_upgrade(ssh: SSHRunner, *, dry_run: bool, external_pg: bool) -> CommandResult:
+    """
+    Stop services safely before package install.
+
+    - For external PG: it's safe to stop everything on the app node (no local DB).
+    - For bundled PG: avoid stopping PostgreSQL because dpkg preinstall may run a SQL backup.
+      Stop only app-tier services; make sure PostgreSQL is running.
+    """
+    if external_pg:
+        return _run_or_dry(ssh, dry_run, "gitlab-ctl stop 2>&1", timeout=120)
+
+    cmd = (
+        "gitlab-ctl stop puma 2>&1 || true; "
+        "gitlab-ctl stop sidekiq 2>&1 || true; "
+        "gitlab-ctl stop nginx 2>&1 || true; "
+        "gitlab-ctl start postgresql 2>&1 || true; "
+        "gitlab-ctl status postgresql 2>&1 || true"
+    )
+    return _run_or_dry(ssh, dry_run, cmd, timeout=180)
+
+
+def _parse_down_services(status_output: str) -> Set[str]:
+    """
+    Parse `gitlab-ctl status` output and return service names that are down.
+
+    Expected omnibus output lines include:
+      down: postgresql: 686s, normally up; run: log: (pid 364) 3248s
+    """
+    down: Set[str] = set()
+    for raw in (status_output or "").splitlines():
+        line = raw.strip()
+        if not line.startswith("down:"):
+            continue
+        # down: <service>: ...
+        rest = line[len("down:"):].strip()
+        svc = rest.split(":", 1)[0].strip()
+        if svc:
+            down.add(svc)
+    return down
+
+
+def _service_recovery_loop_shell(max_passes: int = 3) -> str:
+    """
+    Repeatedly run `gitlab-ctl status`, start/restart each down service one at a time,
+    then status again until nothing is down or *max_passes* is reached.
+
+    This matches the operational flow: detect from status, recover, re-detect.
+    """
+    mp = str(int(max_passes))
+    inner = (
+        "set +e\n"
+        f"MAX={mp}\n"
+        "pass=1\n"
+        "while [ \"$pass\" -le \"$MAX\" ]; do\n"
+        "  echo \"=== gitlab-ctl status (pass $pass/$MAX) ===\"\n"
+        "  STAT_OUT=$(gitlab-ctl status 2>&1)\n"
+        "  printf '%s\\n' \"$STAT_OUT\"\n"
+        "  DOWN=$(printf '%s\\n' \"$STAT_OUT\" | sed -n 's/^down:[[:space:]]*\\([^:[:space:]]*\\):.*/\\1/p' | awk '!seen[$0]++')\n"
+        "  if [ -z \"$DOWN\" ]; then\n"
+        "    echo \"All services report as run/up (no 'down:' lines).\"\n"
+        "    exit 0\n"
+        "  fi\n"
+        "  echo \"--- down services this pass ---\"\n"
+        "  printf '%s\\n' \"$DOWN\"\n"
+        "  while IFS= read -r svc; do\n"
+        "    [ -z \"$svc\" ] && continue\n"
+        "    echo \"=== recover: ${svc} ===\"\n"
+        "    gitlab-ctl start \"$svc\" 2>&1\n"
+        "    ec=$?\n"
+        "    if [ \"$ec\" -ne 0 ]; then\n"
+        "      echo \"start failed (${ec}), trying restart...\"\n"
+        "      gitlab-ctl restart \"$svc\" 2>&1\n"
+        "    fi\n"
+        "  done <<EOF\n"
+        "$DOWN\n"
+        "EOF\n"
+        "  pass=$((pass + 1))\n"
+        "done\n"
+        "echo \"=== final gitlab-ctl status (after $MAX passes) ===\"\n"
+        "gitlab-ctl status 2>&1\n"
+        "exit 12\n"
+    )
+    return "bash -lc " + sh_quote(inner)
+
+
+def sh_quote(s: str) -> str:
+    """POSIX single-quote escaping for embedding in bash -lc '...'."""
+    return "'" + s.replace("'", "'\"'\"'") + "'"
 
 
 # ─────────────────────────────────────────────────────────────

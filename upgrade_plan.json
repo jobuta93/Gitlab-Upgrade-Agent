@@ -1,88 +1,40 @@
 {
-  "generated_at": "2026-05-03T15:01:04.852083+00:00",
-  "current_version": "17.7.0",
-  "target_version": "18.11",
-  "overall_risk": "medium",
-  "total_hops": 6,
+  "generated_at": "2026-05-05T15:32:27.878229+00:00",
+  "current_version": "17.0.0",
+  "target_version": "17.3.0",
+  "overall_risk": "low",
+  "total_hops": 2,
   "has_required_stops": true,
   "upgrade_path": [
     {
-      "from_version": "17.7.0",
-      "to_version": "17.8.0",
-      "required_stop": true,
-      "risk_level": "low",
-      "breaking_changes": [],
-      "manual_steps": [],
-      "deprecated_configs": [],
-      "estimated_downtime": "10\u201315 min",
-      "postgresql_upgrade": null,
-      "release_summary": [
-        "Introduced protected container repositories to enhance security and control in managing container images.",
-        "Deployment information is now consolidated on the release page, improving visibility for release managers.",
-        "Machine learning model experiments tracking is now generally available, offering enhanced data displays and integration.",
-        "Hosted runners on Linux for GitLab Dedicated are now in limited availability, simplifying CI/CD infrastructure management.",
-        "Large M2 Pro hosted runners on macOS are available in beta, offering significant performance improvements for mobile DevOps teams."
-      ],
-      "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/17/gitlab-17-8-released/"
-    },
-    {
-      "from_version": "17.8.0",
-      "to_version": "17.11.0",
+      "from_version": "17.0.0",
+      "to_version": "17.1.0",
       "required_stop": true,
       "risk_level": "low",
       "breaking_changes": [],
       "manual_steps": [
         {
-          "title": "Enable metadata database for protected container tags",
-          "details": "To use protected container tags, you must enable the metadata database on your GitLab Self-Managed instance. Run the following rake task on the GitLab server:\n    sudo gitlab-rake gitlab:container_registry:migrate:enable_metadata_database",
-          "reference_url": "https://docs.gitlab.com/ee/administration/packages/container_registry_metadata_database.html"
-        }
-      ],
-      "deprecated_configs": [],
-      "estimated_downtime": "15\u201325 min",
-      "postgresql_upgrade": null,
-      "release_summary": [
-        "Introduced over 50 new compliance controls for enhanced compliance monitoring.",
-        "Beta release of GitLab Eclipse plugin for seamless integration with Eclipse IDE.",
-        "More GitLab Duo features are now available on GitLab Duo Self-Hosted.",
-        "Launched extension marketplace for Web IDE on self-managed instances.",
-        "General availability of GitLab Duo with Amazon Q for AI-powered DevSecOps.",
-        "Introduced protected container tags for enhanced security in container registries.",
-        "Support for protected Maven packages to safeguard package registries."
-      ],
-      "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/17/gitlab-17-11-released/"
-    },
-    {
-      "from_version": "17.11.0",
-      "to_version": "18.2.0",
-      "required_stop": true,
-      "risk_level": "medium",
-      "breaking_changes": [],
-      "manual_steps": [
-        {
-          "title": "Enable metadata database for immutable container tags",
-          "details": "To use immutable container tags on GitLab Self-Managed instances, you must enable the metadata database.",
+          "title": "Configure ClickHouse analytics database for runner fleet metrics",
+          "details": "Self-managed customers must configure the ClickHouse analytics database to use the Runner usage and Wait time to pick a job metrics.",
           "reference_url": null
         }
       ],
       "deprecated_configs": [],
       "estimated_downtime": "15\u201325 min",
-      "postgresql_upgrade": "PostgreSQL 14 not supported\nAffects: All installation methods Affected versions: 18.0.0\nPostgreSQL 14 is not supported starting from GitLab 18 .\nUpgrade PostgreSQL to at least version 16.5 before upgrading to GitLab 18.0 or later. For more information, see installation requirements .\nAutomatic database version upgrades only apply to single node instances when using the Linux package.\nIn all other cases, like Geo instances, PostgreSQL with high availability using the\nLinux package, or using an external PostgreSQL database (like Amazon RDS), you must upgrade PostgreSQL manually. See upgrading a Geo instance for detailed steps.\n\nPostgreSQLci_job_artifactserror\nAffects: All installation methods Affected versions: 18.1.0, 18.1.1\nGitLab versions 18.1.0 and 18.1.1 show errors in PostgreSQL logs such as ERROR: relation \"ci_job_artifacts\" does not exist at ... .\nThese errors in the logs can be safely ignored but could trigger monitoring alerts, including on Geo sites. To resolve this issue, update to GitLab 18.1.2 or later.",
+      "postgresql_upgrade": null,
       "release_summary": [
-        "Introduced Duo Agent Platform in IDEs for enhanced AI-driven code interaction.",
-        "Added custom workflow statuses for issues and tasks to better track work item progress.",
-        "Launched a new merge request homepage for improved navigation and workload management.",
-        "Introduced immutable container tags to enhance security by preventing modifications after creation.",
-        "Released a new group overview compliance dashboard for aggregated compliance management."
+        "Model registry is now available in beta, enhancing collaboration and governance over machine learning models.",
+        "Secret Push Protection is available in beta to prevent accidental commits of sensitive information.",
+        "GitLab Runner Autoscaler is now generally available, providing an autoscaling solution for GitLab Runner on cloud platforms.",
+        "Improved wiki user experience with easier cloning, better delete option visibility, and support for empty pages.",
+        "New GitLab connector application available on the Snowflake Marketplace for enhanced audit event management."
       ],
       "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-2-released/"
+      "release_url": "https://docs.gitlab.com/releases/17/gitlab-17-1-released/"
     },
     {
-      "from_version": "18.2.0",
-      "to_version": "18.5.0",
+      "from_version": "17.1.0",
+      "to_version": "17.3.0",
       "required_stop": true,
       "risk_level": "low",
       "breaking_changes": [],
@@ -91,72 +43,29 @@
       "estimated_downtime": "10\u201315 min",
       "postgresql_upgrade": null,
       "release_summary": [
-        "GitLab Duo Planner and Security Analyst Agent introduced in beta, enhancing planning and security workflows.",
-        "Maven virtual registry now available in beta, simplifying registry management with a web-based interface.",
-        "New personal homepage consolidates important activities for easier navigation and focus.",
-        "Instance-wide compliance and security policy management introduced for GitLab Self-Managed and Dedicated instances.",
-        "DAST authentication scripts added to automate complex authentication workflows in CI/CD configurations."
+        "Root cause analysis for CI/CD job failures is now generally available, enhancing troubleshooting capabilities.",
+        "Health check for GitLab Duo is introduced in beta, allowing for better setup validation on self-managed instances.",
+        "Users can now delete Kubernetes pods directly from the GitLab UI, simplifying cluster management.",
+        "Multiple compliance frameworks can now be applied to a single project, increasing compliance flexibility.",
+        "New AI Impact analytics metrics are introduced to assess the effectiveness and utilization of GitLab Duo features."
       ],
       "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-5-released/"
-    },
-    {
-      "from_version": "18.5.0",
-      "to_version": "18.8.0",
-      "required_stop": true,
-      "risk_level": "medium",
-      "breaking_changes": [
-        "`WaitForServicesTimeout` no longer supports `-1` to disable timeout in GitLab Runner."
-      ],
-      "manual_steps": [],
-      "deprecated_configs": [],
-      "estimated_downtime": "10\u201315 min",
-      "postgresql_upgrade": null,
-      "release_summary": [
-        "GitLab Duo Agent Platform is now generally available, offering AI orchestration across the software development lifecycle.",
-        "GitLab Duo Planner Agent and Security Analyst Agent are now generally available, enhancing planning and security workflows.",
-        "Auto-dismiss irrelevant vulnerabilities with new vulnerability management policies.",
-        "C/C++ support in Advanced SAST is now generally available, improving security scanning capabilities.",
-        "Group Owners can now disable SSH keys for enterprise users, enhancing security controls."
-      ],
-      "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-8-released/"
-    },
-    {
-      "from_version": "18.8.0",
-      "to_version": "18.11",
-      "required_stop": true,
-      "risk_level": "low",
-      "breaking_changes": [],
-      "manual_steps": [],
-      "deprecated_configs": [],
-      "estimated_downtime": "10\u201315 min",
-      "postgresql_upgrade": "Upgrade to 18.9 fails with PostgreSQL CheckViolation\nAffects: All installation methods Affected versions: 18.9.0, 18.9.1\nWhen upgrading a self-managed GitLab instance to GitLab 18.9.0 or 18.9.1, the upgrade fails during database migrations with:\nPG::CheckViolation: ERROR: check constraint \"check_xxxxxxxx\" of relation \"tablename\" is violated by some row\nThis issue was caused by a bug fixed in GitLab 18.10 (see merge request 224446 ). The fix was also backported and should be included in the next GitLab 18.9 patch release (see merge request 225026 ).\nHowever, the bug can cause batched background migrations to be skipped silently due to the single-record bug. When upgrading to v18.8,batched background migrations targeting tables with a single record were incorrectly marked as finished without ever executing. This left data unbackfilled, causing upgrade failures on self-managed instances.\nA proposed fix (see merge request 225461 ) resets affected batched background migrations from finished / finalized back to paused so the scheduler re-executes them. It scopes to migrations with queued_migration_version between 18.5 and 18.8 where min_value = max_value or min_cursor = max_cursor .\nYou have two options:\nApply the workaround now to complete your upgrade immediately. Wait for the complete fix and upgrade after a release contains it.\nThe following Knowledge Base articles describe workarounds for five known symptoms:\nPG::CheckViolation: ERROR: check constraint \"check_96233d37c0\" of relation \"pool_repositories\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_f6590fe2c1\" of relation \"gpg_key_subkeys\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_17a3a18e31\" of relation \"user_agent_details\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_ddd6f289f4\" of relation \"commit_user_mentions\" is violated by some row PG::CheckViolation: ERROR: check constraint \"check_e69372e45f\" of relation \"suggestions\" is violated by some row\n\nPostgreSQL version 17.7 upgrade on GitLab 18.11\nAffects: Linux package, Docker, Geo Affected versions: 18.11.0\nUpgrading to GitLab 18.11 triggers an automatic upgrade to PostgreSQL 17.7 for single-node Linux package installations.\nAutomatic database version upgrades only apply to single-node instances when using the Linux package.\nFor Geo deployments, PostgreSQL upgrades must be deliberately scheduled and planned because a major version upgrade requires re-initializing PostgreSQL replication to Geo secondaries.\nThis may result in larger than expected downtime.",
-      "release_summary": [
-        "Vulnerability resolution is now generally available on the GitLab Duo Agent Platform, enhancing security management.",
-        "The GitLab Data Analyst Foundational Agent is now generally available, providing AI-driven data insights.",
-        "The CI Expert Agent is launched in beta, assisting in creating pipelines from GitLab code.",
-        "Automated vulnerability severity overrides are introduced, allowing for more accurate risk assessments.",
-        "Gitaly can now be deployed on Kubernetes, offering more flexibility in infrastructure management."
-      ],
-      "notes": "",
-      "release_url": "https://docs.gitlab.com/releases/18/gitlab-18-11-released/"
+      "release_url": "https://docs.gitlab.com/releases/17/gitlab-17-3-released/"
     }
   ],
+  "topology": [],
   "pre_upgrade_actions": [
     "Verify the latest backup is complete and restorable.",
-    "Ensure sufficient disk space is available for the upgrade process.",
-    "Notify stakeholders about the planned upgrade and expected downtime.",
-    "Review and prepare to enable metadata database for protected container tags after upgrading to 17.8.0.",
-    "Review and prepare to enable metadata database for immutable container tags after upgrading to 17.11.0."
+    "Check for sufficient disk space on the server.",
+    "Notify all stakeholders about the planned upgrade and expected downtime.",
+    "Review and prepare for configuring the ClickHouse analytics database for runner fleet metrics."
   ],
   "post_upgrade_validation": [
-    "Run `gitlab-ctl status` to ensure all services are running.",
+    "Run `gitlab-rake gitlab:check` to ensure system health.",
     "Perform a smoke test by creating a new project and pushing a commit.",
-    "Verify the GitLab UI loads correctly and all key functionalities are operational.",
-    "Check the GitLab Runner configuration for any issues related to the breaking change in 18.8.0."
+    "Verify the GitLab UI loads correctly and all essential features are operational."
   ],
-  "total_estimated_downtime": "90\u2013120 min including buffer",
+  "total_estimated_downtime": "45\u201360 min including buffer",
   "recommended_window": "weekend",
-  "ai_summary": "The upgrade path involves six hops from version 17.7.0 to 18.11.0, with each hop requiring a stop. The highest risk areas are the hops to 18.2.0 and 18.8.0 due to medium risk and a breaking change, respectively. Manual steps include enabling metadata databases for protected and immutable container tags. I recommend scheduling the maintenance window for a weekend to minimize impact on users."
+  "ai_summary": "The upgrade path involves two hops: from 17.0.0 to 17.1.0, and then to 17.3.0. The highest risk area is configuring the ClickHouse analytics database for runner fleet metrics, which is a manual step required during the first hop. The team should prepare for this configuration step to ensure a smooth transition. I recommend scheduling the maintenance window during a weekend to minimize impact on users."
 }

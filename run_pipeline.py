@@ -246,6 +246,38 @@ def _save_approval(evidence_dir: Path, approver: str, ticket: str, dry_run: bool
     typer.echo(f"Approval recorded: {path}")
 
 
+def _save_hop_approval(
+    evidence_dir: Path,
+    hop_index: int,
+    from_version: str,
+    to_version: str,
+    approver: str,
+    ticket: str,
+    dry_run: bool,
+) -> None:
+    payload = {
+        "step": "hop_approval",
+        "status": "approved",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "data": {
+            "hop_index": hop_index,
+            "from_version": from_version,
+            "to_version": to_version,
+            "approver": approver,
+            "change_ticket": ticket or "N/A",
+            "approved_at": datetime.now(timezone.utc).isoformat(),
+            "runner": "run_pipeline.py",
+            "dry_run": dry_run,
+        },
+    }
+    slug = f"hop_{hop_index:02d}__{from_version}_to_{to_version}".replace(".", "-")
+    hop_dir = evidence_dir / "hops" / slug
+    hop_dir.mkdir(parents=True, exist_ok=True)
+    path = hop_dir / "00_hop_approval.json"
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    typer.echo(f"Hop approval recorded: {path}")
+
+
 def _finalize_evidence(evidence_dir: Path, log_level: str) -> None:
     _run(
         [
@@ -511,6 +543,20 @@ def main(
                     typer.echo(typer.style(f"      Ref: {ref}", fg=typer.colors.BLUE))
             if not yes:
                 typer.confirm("Confirm these manual steps are done, then proceed?", default=False)
+
+        # ── Per-hop approval gate ───────────────────────────────
+        if not yes:
+            if not typer.confirm(f"Approve Hop {i}: {from_v} -> {to_v} and proceed?", default=False):
+                raise typer.Abort()
+        _save_hop_approval(
+            ev_path,
+            hop_index=i,
+            from_version=str(from_v),
+            to_version=str(to_v),
+            approver=approver,
+            ticket=ticket,
+            dry_run=dry_run,
+        )
 
         hop_cmd: List[str] = [
             sys.executable,
