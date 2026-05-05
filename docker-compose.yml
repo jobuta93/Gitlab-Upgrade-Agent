@@ -28,12 +28,9 @@ services:
       - "${GITLAB_HTTPS_PORT:-8443}:443"
       - "${GITLAB_SSH_PORT:-2022}:22"
     volumes:
-      - gitlab_config:/etc/gitlab
-      - gitlab_logs:/var/log/gitlab
-      - gitlab_data:/var/opt/gitlab
+      - ./.gitlab/config:/etc/gitlab
+      - ./.gitlab/logs:/var/log/gitlab
+      - ./.gitlab/data:/var/opt/gitlab
       - ./gitlab.rb:/etc/gitlab/gitlab.rb
-
-volumes:
-  gitlab_config:
-  gitlab_logs:
-  gitlab_data:
+      - ./.ssh:/root/.ssh
+      - ./sshd_config:/assets/sshd_config:ro

@@ -4,3 +4,6 @@ __pycache__
 
 # SSH private keys — never commit; generate locally (ssh-keygen)
 .ssh/
+.gitlab
+
+evidence/
