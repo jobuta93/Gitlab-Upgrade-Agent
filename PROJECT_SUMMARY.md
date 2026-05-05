@@ -1,7 +1,7 @@
 # Project Summary — GitLab Upgrade Automation with AI Agent
 
 > **Purpose of this file:** Complete context for continuing this project in a future chat or onboarding a new engineer.
-> Last updated: 2026-05-02
+> Last updated: 2026-05-05
 
 ---
 
@@ -80,11 +80,12 @@ gitlab-upgrade-agent/
 │       └── __init__.py
 │
 └── scripts/                           ← Preflight, backup, upgrade, health, smoke
-    ├── ssh_runner.py                  ← Shared Paramiko SSH client
+    ├── ssh_runner.py                  ← Paramiko SSH; `SSHRunner` + `SSHRunnerPool` (multi-app-node)
     ├── 01_preflight.py                ← 9 pre-flight checks via SSH
     ├── 02_backup.py                   ← gitlab-backup + config + VM snapshot
-    ├── 03_upgrade_hop.py              ← Single version hop execution
-    ├── 04_health_check.py             ← 6 API health checks
+    ├── 03_upgrade_hop.py              ← One version hop: multi-node aware, PG-safe stops, service recovery
+    ├── _gitlab_service_recovery.sh    ← Standalone bash loop (same logic as hop `[6c]`); LF line endings for Linux/Docker
+    ├── 04_health_check.py             ← API health checks (liveness/readiness not used)
     ├── 05_smoke_tests.py              ← 8 end-to-end smoke tests
     ├── release_monitor.py             ← Poll latest stable vs instance; optional Slack
     └── send_change_record_email.py    ← SMTP attachment for change_record.html
@@ -112,10 +113,25 @@ The `EvidenceCollector` class wraps all output saving. It is called at every pip
 and produces a timestamped directory per run. The HTML report is regenerated at the end
 with all execution evidence embedded.
 
-### Human approval gate
-`run_pipeline.py` pauses for confirmation after preflight so an operator can review
-the plan (approver name + optional change ticket are recorded as evidence).
-Manual steps identified by the LLM also cause per-hop pauses unless `--yes` is used.
+### Human approval gates
+- **After preflight:** operator approves the overall run; name + optional change ticket → `05_approval.json`.
+- **Before each hop:** operator must approve that specific version hop (unless `--yes`); recorded under the hop folder as `00_hop_approval.json`.
+Manual steps from the plan also pause per hop unless `--yes`.
+
+### Multi-app-node SSH (`SSHRunnerPool`)
+When `GITLAB_APP_NODES` lists several application hosts, upgrade steps that touch packages and `gitlab-ctl reconfigure` run on **all** listed nodes. Steps that must run **once** (maintenance mode toggle, `gitlab-rake db:migrate`, most checks) run on the **primary** only (`GITLAB_PRIMARY_NODE`, default: first in the list). Single-node setups are unchanged: omit `GITLAB_APP_NODES` and the pool falls back to `GITLAB_SSH_HOST` / `GITLAB_HOST`.
+
+### External PostgreSQL flag
+`GITLAB_PG_EXTERNAL=true` tells the pipeline to treat DB upgrades as **DBA responsibility** (no `gitlab-ctl pg-upgrade` on app nodes) and to annotate PostgreSQL notices accordingly. Optional `GITLAB_PG_HOST` is recorded in plan topology for reporting.
+
+### Evidence not in Git
+The `evidence/` directory is listed in `.gitignore` so run output stays local; only the pipeline code and docs are versioned.
+
+### Pre-install service stops (bundled PostgreSQL)
+`gitlab-ctl stop` before `apt-get install gitlab-ce` stops **bundled PostgreSQL** on Omnibus and breaks the package **preinstall SQL backup**. For non-external PG, the hop script stops only **puma / sidekiq / nginx** and ensures **postgresql** stays up until after package install.
+
+### Post-hop service recovery
+After `gitlab:check`, each node runs `gitlab-ctl status`; a loop re-runs status, parses `down:` lines, then `gitlab-ctl start` (or `restart`) **per service**, up to several passes—then saves `06c_service_recovery.*` evidence.
 
 ---
 
@@ -127,7 +143,7 @@ Manual steps identified by the LLM also cause per-hop pauses unless `--yes` is u
 | 1 | Pre-flight Checks | 9 SSH checks (disk, DB migrations, backup age, services, memory) |
 | 2 | Human Approval | Interactive prompt (or `--yes`): approver + optional change ticket → `05_approval.json` |
 | 3 | Backup & Snapshot | `gitlab-backup create`, config file backup, optional VM snapshot |
-| 4 | Execute Upgrade | Hop-by-hop via `03_upgrade_hop.py`: maintenance → apt → reconfigure → migrate → verify |
+| 4 | Execute Upgrade | Per-hop approval → `03_upgrade_hop.py`: repo ensure → apt update → **safe** service stop → install → reconfigure → migrate (primary only) → optional Omnibus `pg-upgrade` → verify → check → **status + recovery** → maintenance off |
 | 5 | Smoke Tests | 8 API tests (skipped when `--dry-run`) |
 | 6 | Finalize Evidence | Final health check, regenerate `change_record.html` |
 
@@ -161,18 +177,25 @@ evidence/
     ├── 05_approval.json               ← approver + change ticket
     ├── hops/
     │   └── hop_01__16-11-3_to_17-3-1/
+    │       ├── 00_hop_approval.json       ← per-hop approval (from run_pipeline)
     │       ├── release_notes.txt
     │       ├── extracted_info.json
     │       ├── 00_manual_steps.json
     │       ├── 01_maintenance_mode_on.json / .log
-    │       ├── 02_package_install.json / .log
-    │       ├── 03_reconfigure.json / .log
+    │       ├── 02a_ensure_repo.json / .log   ← apt repo script (if missing)
+    │       ├── 02b_apt_update.json / .log
+    │       ├── 02d_services_stop.json / .log
+    │       ├── 02_package_install.json / .log   ← multi-node: `nodes[]` in JSON
+    │       ├── 03_reconfigure.json / .log       ← multi-node: per-node blob
     │       ├── 04_db_migrate.json / .log
+    │       ├── 04b_pg_upgrade.json / .log       ← when Omnibus PG major upgrade applies
     │       ├── 05_version_verify.json / .log
     │       ├── 06_gitlab_check.json / .log
+    │       ├── 06b_ctl_status.json / .log
+    │       ├── 06c_service_recovery.json / .log
     │       ├── 07_maintenance_mode_off.json / .log
-    │       ├── pre_health.json
-    │       └── post_health.json
+    │       ├── pre_health.json / .log
+    │       └── post_health.json / .log
     ├── 10_health_check.json
     ├── 11_smoke_tests.json / .log
     ├── 12_final_health.json
@@ -184,6 +207,13 @@ evidence/
 
 ## 9. Output Models (Pydantic)
 
+### `ManualStep`
+```python
+title: str
+details: str              # technician-facing steps / commands
+reference_url: Optional[str]
+```
+
 ### `VersionHop`
 ```python
 from_version: str
@@ -191,11 +221,22 @@ to_version: str
 required_stop: bool
 risk_level: RiskLevel          # low | medium | high
 breaking_changes: List[str]
-manual_steps: List[str]        # run_pipeline.py pauses here for human confirmation
+manual_steps: List[ManualStep]   # pause + detail in run_pipeline / change record
 deprecated_configs: List[str]
 estimated_downtime: str
+postgresql_upgrade: Optional[str]   # notice when PG major upgrade applies
+release_summary: List[str]            # admin-focused bullets from release notes
 notes: str
-release_url: str
+release_url: Optional[str]
+```
+
+### `TopologyNode` / `NodeRole` (plan metadata)
+Filled by `run_pipeline.py` from env for the HTML report—not generated by the LLM:
+```python
+host: str
+role: NodeRole    # app | gitaly | postgresql
+primary: bool     # primary app node runs migrations
+external: bool    # e.g. external PostgreSQL host
 ```
 
 ### `UpgradePlan`
@@ -207,6 +248,7 @@ overall_risk: RiskLevel
 total_hops: int
 has_required_stops: bool
 upgrade_path: List[VersionHop]
+topology: List[TopologyNode]     # default empty = single-node Omnibus
 pre_upgrade_actions: List[str]
 post_upgrade_validation: List[str]
 total_estimated_downtime: str
@@ -231,6 +273,10 @@ ai_summary: str
 | `GITLAB_SSH_USER` | scripts | Yes | `ubuntu` |
 | `GITLAB_SSH_KEY_PATH` | scripts | Yes | — |
 | `GITLAB_SSH_PORT` | scripts | No | `22` |
+| `GITLAB_APP_NODES` | scripts | No | — (comma-separated app hosts; when set, overrides single-host SSH list) |
+| `GITLAB_PRIMARY_NODE` | scripts | No | first entry in `GITLAB_APP_NODES` |
+| `GITLAB_PG_HOST` | run_pipeline topology | No | — |
+| `GITLAB_PG_EXTERNAL` | scripts + pipeline notices | No | `false` |
 | `SSH_TIMEOUT` | scripts | No | `300` |
 | `SMOKE_TEST_PROJECT` | 05_smoke_tests | Recommended | — |
 | `SNAPSHOT_PROVIDER` | 02_backup | No | — (`aws` or `vmware`) |
@@ -266,6 +312,7 @@ python-gitlab>=4.6.0           # GitLab API client
 rich>=13.7.0                   # Terminal output
 typer>=0.12.0                  # CLI framework
 python-dotenv>=1.0.0           # .env file loading
+packaging>=24.0                # semantic version compare in upgrade hop script
 ```
 
 ---
@@ -332,10 +379,11 @@ These were discussed but not yet implemented:
 - [ ] **Confluence integration** — auto-publish `change_record.html` to a Confluence page after each upgrade
 - [ ] **Jira/ServiceNow integration** — auto-update change ticket status at each pipeline stage
 - [x] **Scheduled release monitor** — `scripts/release_monitor.py` compares self-hosted `/version` to GitLab.com latest stable; optional `--slack` + `SLACK_WEBHOOK_URL`
-- [ ] **Multi-instance support** — upgrade a fleet of GitLab instances (staging → production sequence)
+- [~] **Multi-instance / topology** — **partial:** multiple **application** nodes + external PG flags via env; full topologies (separate Gitaly, geo, fleet staging→prod orchestration) not implemented
 - [ ] **Web UI dashboard** — React/Next.js dashboard to review plans and approve upgrades from a browser
 - [ ] **Rollback automation** — auto-trigger VM snapshot revert if smoke tests fail
 - [x] **Email report** — `scripts/send_change_record_email.py` attaches `change_record.html` via SMTP (`SMTP_*`, `EMAIL_FROM`, `EMAIL_TO` in `.env.example`)
+- [ ] **Hop script `--dry-run` without SSH** — today dry-run still may open SSH for some paths; optional improvement for local simulation
 
 ---
 
@@ -352,3 +400,5 @@ This project was designed and built in a single conversation with the following 
 7. Execution scripts added (preflight, backup, upgrade hop, health check, smoke tests)
 8. Earlier iterations included a Jenkinsfile + `JENKINS.md`; orchestration is now `run_pipeline.py` only
 9. This `PROJECT_SUMMARY.md` maintained for future reference
+10. Upgrade path + PostgreSQL notices sourced from `docs.gitlab.com` (upgrade paths + per-major change pages); release notes use `docs.gitlab.com/releases/...`
+11. Multi-node pool, per-hop approval, PG-safe pre-install stops, and status-driven service recovery added to `ssh_runner.py`, `run_pipeline.py`, and `03_upgrade_hop.py`
